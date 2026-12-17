@@ -2,59 +2,60 @@
 // el juego, las reglas se actualizan solas.
 
 import * as C from '../../game/constants.js';
-import { POWER_INFO } from '../render/powerInfo.js';
+import { DEBUFF_INFO } from '../render/debuffInfo.js';
 
 const secs = (ticks) => `${(ticks * C.TICK_MS) / 1000} s`;
-const pct = (n) => `${Math.round(n * 100)}%`;
 
-const EFFECT_TEXT = {
-  freeze: `La plataforma rival no se mueve durante ${secs(C.EFFECT_TICKS.freeze)}.`,
-  slow: `El rival solo se mueve 1 de cada 2 ticks durante ${secs(C.EFFECT_TICKS.slow)}.`,
+const DEBUFF_TEXT = {
+  freeze: `Su plataforma no se mueve durante ${secs(C.EFFECT_TICKS.freeze)}.`,
+  slow: `Su plataforma solo se mueve 1 de cada 2 ticks durante ${secs(C.EFFECT_TICKS.slow)}.`,
   invert: `Izquierda y derecha cambiadas durante ${secs(C.EFFECT_TICKS.invert)}.`,
-  shrink: `La plataforma rival mide 1 celda durante ${secs(C.EFFECT_TICKS.shrink)}.`,
-  direct: `Quita ${C.DIRECT_DAMAGE} de vida si impacta.`,
-  shield: `Se usa sobre ti: bloquea el siguiente proyectil (máx. ${secs(C.EFFECT_TICKS.shield)}).`,
+  shrink: `Su plataforma mide 1 celda durante ${secs(C.EFFECT_TICKS.shrink)}.`,
+  fast: `Su bola va al doble de velocidad durante ${secs(C.EFFECT_TICKS.fast)}.`,
+  rebuild: `Le reaparecen ${C.REBUILD_BRICKS} ladrillos en su campo.`,
+  damage: `Le quita ${C.DEBUFF_DAMAGE} de vida.`,
 };
 
 export function mountRules(root) {
-  const powers = Object.entries(POWER_INFO)
-    .map(([kind, info]) => `<li><span class="pw-icon">${info.icon}</span><b>${info.label}.</b> ${EFFECT_TEXT[kind]}</li>`)
+  const debuffs = Object.entries(DEBUFF_INFO)
+    .map(([kind, info]) => `<li><span class="pw-icon">${info.icon}</span><b>${info.label}.</b> ${DEBUFF_TEXT[kind]}</li>`)
     .join('');
 
   root.innerHTML = `
     <article class="card rules">
       <h1>Reglas</h1>
-      <p>Rompeladrillos <b>1 contra 1</b> en tiempo real, sin turnos. Cada uno defiende su lado con una plataforma;
-      en el centro hay un muro de ladrillos numerados. El que sea más rápido, gana.</p>
+      <p>Carrera de rompeladrillos <b>1 contra 1</b> en tiempo real. Cada uno juega en <b>su propio campo</b>,
+      con su bola y sus ladrillos, y los dos a la vez. Romper ladrillos le envía <b>debuffs</b> al rival.</p>
 
-      <h2>Tablero</h2>
+      <h2>Tu campo</h2>
       <ul>
-        <li>Cuadrícula de ${C.COLS} × ${C.ROWS} celdas. Tú siempre ves tu plataforma abajo.</li>
-        <li>Plataforma de ${C.PADDLE_HALF * 2 + 1} celdas. Te mueves con <kbd>←</kbd> <kbd>→</kbd> (o <kbd>A</kbd> <kbd>D</kbd>) y disparas con <kbd>Espacio</kbd>.</li>
-        <li>Los ladrillos aguantan 1, 2 o 3 golpes (el número que tienen). El muro es simétrico: nadie tiene ventaja.</li>
+        <li>Cada campo mide ${C.COLS} × ${C.ROWS} celdas. El tuyo está a la izquierda y el del rival a la derecha.</li>
+        <li>Los dos campos empiezan con <b>los mismos ladrillos</b>. Cada ladrillo aguanta 1 o 2 golpes (el número que tiene).</li>
+        <li>Plataforma de ${C.PADDLE_HALF * 2 + 1} celdas. Te mueves con <kbd>←</kbd> <kbd>→</kbd> (o <kbd>A</kbd> <kbd>D</kbd>).</li>
       </ul>
 
       <h2>La bola</h2>
       <ul>
-        <li>Se mueve en diagonal, una celda cada ${secs(C.BALL_MOVE_EVERY)}. En el <b>último minuto acelera</b> al doble.</li>
-        <li>Rebota en paredes y ladrillos. En tu plataforma: si la tocas con el lado izquierdo sale hacia la izquierda,
-        con el derecho hacia la derecha, y con el centro mantiene la dirección.</li>
-        <li>Si la bola pasa tu plataforma, <b>pierdes ${C.GOAL_DAMAGE} de vida</b> y sacas tú tras ${secs(C.SERVE_WAIT)}.</li>
+        <li>Se mueve en diagonal, una celda cada ${secs(C.BALL_MOVE_EVERY)}, y rebota en las paredes, el techo y los ladrillos.
+        En el <b>último minuto acelera</b> al doble.</li>
+        <li>En tu plataforma: si la tocas con el lado izquierdo sale hacia la izquierda, con el derecho hacia la derecha,
+        y con el centro mantiene la dirección.</li>
+        <li>Si se te cae, <b>pierdes ${C.BALL_LOST_DAMAGE} de vida</b> y vuelves a sacar: sale sola en ${secs(C.SERVE_WAIT)},
+        o antes si pulsas <kbd>Espacio</kbd>.</li>
       </ul>
 
-      <h2>Poderes</h2>
+      <h2>Debuffs</h2>
       <ul>
-        <li>Al romper un ladrillo, hay un ${pct(C.DROP_CHANCE)} de que suelte un poder, que cae hacia el último que tocó la bola.</li>
-        <li>Recógelo con tu plataforma (máximo ${C.INVENTORY_MAX}). Se usan en orden de llegada.</li>
-        <li>Al disparar sale un proyectil que atraviesa los ladrillos y avanza ${C.SHOT_SPEED} celdas por tick:
-        <b>se puede esquivar</b>. Si el mismo efecto te vuelve a alcanzar, su duración se reinicia.</li>
+        <li>Cada <b>${C.DEBUFF_EVERY} ladrillos</b> que rompes, cae un debuff en el campo rival, desde la misma posición del ladrillo.</li>
+        <li>Si le toca la plataforma, le afecta. <b>Se puede esquivar</b>. Si el mismo efecto le vuelve a alcanzar, su duración se reinicia.</li>
       </ul>
-      <ul class="powers">${powers}</ul>
+      <ul class="powers">${debuffs}</ul>
 
       <h2>Cómo se gana</h2>
       <ul>
-        <li>Empiezas con ${C.START_LIFE} de vida. Si llegas a 0, pierdes (<b>KO</b>).</li>
-        <li>Si se acaban los ${secs(C.GAME_TICKS)}, gana quien tenga más vida; si empatan, quien haya roto más ladrillos.</li>
+        <li><b>Rompe todos tus ladrillos</b> antes que el rival.</li>
+        <li>O deja al rival sin vida: empezáis con ${C.START_LIFE} (<b>KO</b>).</li>
+        <li>Si se acaban los ${secs(C.GAME_TICKS)}, gana quien tenga menos ladrillos; si empatan, quien tenga más vida.</li>
         <li>Si un jugador se desconecta más de 10 s, gana el otro.</li>
         <li>Ranking: victoria +3, empate +1, derrota 0.</li>
       </ul>

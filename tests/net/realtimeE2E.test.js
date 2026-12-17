@@ -24,15 +24,13 @@ function client(server) {
 }
 
 function startGame(server, gameId, seed) {
-  // Bot "humano": sigue la bola (con fallos) usando el estado que ve cada uno.
-  // El invitado ve el tablero girado, así que su dirección de teclado va invertida.
+  // Bot "humano": sigue su bola (con fallos) usando el estado que ve cada uno.
   const rng = createRng(seed);
   const sessions = {};
   const bot = (player) => () => {
     const state = sessions[player].getState();
     if (!state || rng.next() < 0.2) return { dir: 0, fire: false };
-    const boardDir = Math.sign(state.ball.x - state.paddles[player]);
-    return { dir: player === 'A' ? boardDir : -boardDir, fire: rng.next() < 0.03 };
+    return { dir: Math.sign(state.balls[player].x - state.paddles[player]), fire: rng.next() < 0.03 };
   };
   const common = { gameId, db: fakeDb(), timers: timers(), now: () => Date.now(), onState: () => {} };
   const hostEnd = vi.fn();

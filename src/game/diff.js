@@ -6,14 +6,12 @@
 // Campos del estado (aparte de bricks y tick) que pueden aparecer en `s`.
 export const STATE_KEYS = [
   'rngState',
-  'ball',
+  'balls',
   'paddles',
   'lives',
   'broken',
-  'inv',
   'fx',
   'drops',
-  'shots',
   'status',
   'winner',
   'reason',

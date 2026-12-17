@@ -1,40 +1,34 @@
 // Creación del estado inicial y reglas de saque y de victoria.
 
-import {
-  COUNTDOWN_TICKS,
-  PADDLE_ROW,
-  START_LIFE,
-  COLS,
-} from './constants.js';
+import { COUNTDOWN_TICKS, PADDLE_ROW, START_LIFE, COLS } from './constants.js';
 import { createRng } from './rng.js';
-import { createBricks } from './board.js';
+import { createBricks, countBricks } from './board.js';
 
 export function other(player) {
   return player === 'A' ? 'B' : 'A';
 }
 
-/** Dirección vertical hacia el rival: A (abajo) sube, B (arriba) baja. */
-export function forwardDy(player) {
-  return player === 'A' ? -1 : 1;
-}
-
 function emptyEffects() {
-  return { freeze: 0, slow: 0, invert: 0, shrink: 0, shield: 0 };
+  return { freeze: 0, slow: 0, invert: 0, shrink: 0, fast: 0 };
 }
 
 /**
- * Coloca la bola encima de la plataforma de quien saca, parada hasta waitUntil.
- * La dirección horizontal la decide el RNG.
+ * Coloca la bola de `player` encima de su plataforma, parada hasta waitUntil.
+ * dx: dirección horizontal con la que saldrá (-1 o +1). Siempre sale hacia arriba.
  */
-export function serveBall(state, server, waitUntil, rng) {
-  state.ball = {
-    x: state.paddles[server],
-    y: PADDLE_ROW[server] + forwardDy(server),
-    dx: rng.next() < 0.5 ? -1 : 1,
-    dy: forwardDy(server),
-    owner: server,
+export function serveBall(state, player, waitUntil, dx) {
+  state.balls[player] = {
+    x: state.paddles[player],
+    y: PADDLE_ROW - 1,
+    dx,
+    dy: -1,
     waitUntil,
   };
+}
+
+/** Dirección de saque al azar. */
+export function randomDx(rng) {
+  return rng.next() < 0.5 ? -1 : 1;
 }
 
 /** Estado inicial de una partida a partir de una semilla. */
@@ -46,32 +40,33 @@ export function createGame(seed) {
     rngState: 0,
     tick: 0,
     bricks: createBricks(rng),
-    ball: null,
+    balls: { A: null, B: null },
     paddles: { A: center, B: center },
     lives: { A: START_LIFE, B: START_LIFE },
     broken: { A: 0, B: 0 },
-    inv: { A: [], B: [] },
     fx: { A: emptyEffects(), B: emptyEffects() },
     drops: [],
-    shots: [],
     status: 'playing',
     winner: null,
     reason: null,
   };
-  const firstServer = rng.next() < 0.5 ? 'A' : 'B';
-  serveBall(state, firstServer, COUNTDOWN_TICKS, rng);
+  // Los dos sacan a la vez y en la misma dirección: salida idéntica.
+  const dx = randomDx(rng);
+  serveBall(state, 'A', COUNTDOWN_TICKS, dx);
+  serveBall(state, 'B', COUNTDOWN_TICKS, dx);
   state.rngState = rng.getState();
   return state;
 }
 
 /**
- * Desempate: más vida gana; si hay empate, más ladrillos rotos;
- * si sigue el empate, null (empate).
+ * Desempate: gana quien tenga MENOS ladrillos por romper; si empatan,
+ * quien tenga más vida; si sigue el empate, null (empate).
  */
 export function decideWinner(state) {
-  const { lives, broken } = state;
+  const left = { A: countBricks(state.bricks, 'A'), B: countBricks(state.bricks, 'B') };
+  if (left.A !== left.B) return left.A < left.B ? 'A' : 'B';
+  const { lives } = state;
   if (lives.A !== lives.B) return lives.A > lives.B ? 'A' : 'B';
-  if (broken.A !== broken.B) return broken.A > broken.B ? 'A' : 'B';
   return null;
 }
 

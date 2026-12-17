@@ -2,8 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { detectEvents } from '../../src/ui/render/events.js';
 import { createGame } from '../../src/game/state.js';
 import { idx } from '../../src/game/board.js';
+import { PADDLE_ROW, DEBUFF_EVERY } from '../../src/game/constants.js';
 
-const base = () => ({ ...createGame(1), tick: 100 });
+const base = () => {
+  const s = { ...createGame(1), tick: 100 };
+  s.balls.A.waitUntil = 0;
+  s.balls.B.waitUntil = 0;
+  return s;
+};
 const types = (events) => events.map((e) => e.type);
 
 describe('detectEvents', () => {
@@ -13,52 +19,67 @@ describe('detectEvents', () => {
     expect(detectEvents(s, s)).toEqual([]);
   });
 
-  it('ladrillos: golpe y rotura con su posición', () => {
+  it('ladrillos: golpe, rotura y reconstrucción, con su campo y posición', () => {
     const a = base();
-    a.bricks[idx(2, 9)] = 2;
-    a.bricks[idx(3, 9)] = 1;
     const b = structuredClone(a);
-    b.bricks[idx(2, 9)] = 1;
-    b.bricks[idx(3, 9)] = 0;
+    a.bricks[idx('A', 2, 3)] = 2;
+    a.bricks[idx('B', 3, 3)] = 1;
+    a.bricks[idx('B', 4, 3)] = 0;
+    b.bricks[idx('A', 2, 3)] = 1;
+    b.bricks[idx('B', 3, 3)] = 0;
+    b.bricks[idx('B', 4, 3)] = 1;
     expect(detectEvents(a, b)).toEqual([
-      { type: 'hit', x: 2, y: 9, hp: 2 },
-      { type: 'break', x: 3, y: 9, hp: 1 },
+      { type: 'hit', player: 'A', x: 2, y: 3, hp: 2 },
+      { type: 'break', player: 'B', x: 3, y: 3, hp: 1 },
+      { type: 'rebuild', player: 'B', x: 4, y: 3, hp: 1 },
     ]);
   });
 
-  it('gol (la bola espera saque) frente a daño por disparo', () => {
+  it('pierde vida: bola perdida (espera saque) o daño de un debuff', () => {
     const a = base();
-    const goal = structuredClone(a);
-    goal.lives.A -= 20;
-    goal.ball.waitUntil = goal.tick + 10;
-    expect(detectEvents(a, goal)).toEqual([{ type: 'goal', player: 'A', lost: 20 }]);
+    const lost = structuredClone(a);
+    lost.lives.A = 90;
+    lost.balls.A.waitUntil = lost.tick + 10;
+    expect(detectEvents(a, lost)).toEqual([{ type: 'lost', player: 'A', lost: 10 }]);
     const hit = structuredClone(a);
-    hit.ball.waitUntil = 0;
-    hit.lives.B -= 10;
-    expect(types(detectEvents(a, hit))).toEqual(['damage']);
+    hit.lives.B = 90;
+    expect(detectEvents(a, hit)).toEqual([{ type: 'damage', player: 'B', lost: 10 }]);
   });
 
-  it('recoger poder, escudo, disparo y fin de partida', () => {
+  it('debuff aplicado, debuff enviado y fin de partida', () => {
     const a = base();
+    a.broken.A = DEBUFF_EVERY - 1;
     const b = structuredClone(a);
-    b.inv.A = ['slow'];
-    b.fx.B.shield = 300;
-    b.shots = [{ x: 1, y: 1, kind: 'slow', from: 'A' }];
+    b.fx.B.slow = 200;
+    b.broken.A = DEBUFF_EVERY;
     b.status = 'finished';
     b.winner = 'A';
-    expect(types(detectEvents(a, b))).toEqual(['pickup', 'shield', 'shoot', 'end']);
+    expect(detectEvents(a, b)).toEqual([
+      { type: 'send', player: 'A' },
+      { type: 'debuff', player: 'B', kind: 'slow' },
+      { type: 'end', winner: 'A' },
+    ]);
+    // Romper un ladrillo que no es múltiplo de DEBUFF_EVERY no envía nada.
+    const c = structuredClone(b);
+    c.broken.A += 1;
+    expect(types(detectEvents(b, c))).toEqual([]);
   });
 
-  it('rebote en plataforma solo cerca de las filas de plataforma y con la bola en juego', () => {
+  it('rebote en la plataforma solo cerca de ella y con la bola en juego', () => {
     const a = base();
-    a.ball = { x: 5, y: 19, dx: 1, dy: 1, owner: 'B', waitUntil: 0 };
+    a.balls.A = { x: 5, y: PADDLE_ROW - 1, dx: 1, dy: 1, waitUntil: 0 };
     const b = structuredClone(a);
-    b.ball = { ...a.ball, y: 18, dy: -1, owner: 'A' };
+    b.balls.A = { ...a.balls.A, y: PADDLE_ROW - 2, dy: -1 };
     expect(types(detectEvents(a, b))).toEqual(['bounce']);
-    const middle = structuredClone(a);
-    middle.ball = { ...a.ball, y: 10 };
-    const middle2 = structuredClone(middle);
-    middle2.ball.dy = -1;
-    expect(detectEvents(middle, middle2)).toEqual([]);
+    // Lejos de la plataforma (rebote en un ladrillo): no
+    const far = structuredClone(a);
+    far.balls.A.y = 5;
+    const far2 = structuredClone(far);
+    far2.balls.A.dy = -1;
+    expect(types(detectEvents(far, far2))).toEqual([]);
+    // Bola esperando saque: no
+    const wait = structuredClone(b);
+    wait.balls.A.waitUntil = 500;
+    expect(types(detectEvents(a, wait))).toEqual([]);
   });
 });

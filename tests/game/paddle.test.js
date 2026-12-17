@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { isActive, paddleHalf, covers, movePaddle } from '../../src/game/paddle.js';
 import { COLS } from '../../src/game/constants.js';
 
-const noFx = { freeze: 0, slow: 0, invert: 0, shrink: 0, shield: 0 };
+const noFx = { freeze: 0, slow: 0, invert: 0, shrink: 0, fast: 0 };
 const fx = (over) => ({ ...noFx, ...over });
 
 describe('paddle', () => {

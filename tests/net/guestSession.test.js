@@ -140,13 +140,13 @@ describe('guest: inputs', () => {
     return { ...ctx, host };
   }
 
-  it('envía la dirección invertida (vista girada) y solo cuando cambia', async () => {
+  it('envía la dirección solo cuando cambia', async () => {
     const { channel, localInput } = await ready();
     localInput.dir = 1;
     await vi.advanceTimersByTimeAsync(300);
     localInput.dir = 0;
     await vi.advanceTimersByTimeAsync(100);
-    expect(channel.sentOf(EVENTS.INPUT)).toEqual([{ d: -1 }, { d: 0 }]);
+    expect(channel.sentOf(EVENTS.INPUT)).toEqual([{ d: 1 }, { d: 0 }]);
   });
 
   it('si no se puede enviar, lo reintenta en el siguiente tick', async () => {
@@ -156,10 +156,10 @@ describe('guest: inputs', () => {
     await vi.advanceTimersByTimeAsync(100);
     channel.canSend = true;
     await vi.advanceTimersByTimeAsync(100);
-    expect(channel.sentOf(EVENTS.INPUT)).toEqual([{ d: 1 }]);
+    expect(channel.sentOf(EVENTS.INPUT)).toEqual([{ d: -1 }]);
   });
 
-  it('disparo: un mensaje por pulsación', async () => {
+  it('saque (Espacio): un mensaje por pulsación', async () => {
     const { channel, localInput } = await ready();
     localInput.fire = true;
     await vi.advanceTimersByTimeAsync(300);

@@ -14,7 +14,8 @@ Tiempo estimado: 10-15 minutos. Los nombres de los menús pueden cambiar un poco
 ## 2. Ejecutar la migración
 1. Menú lateral → **SQL Editor** → **New query**.
 2. Copia **todo** el contenido de `supabase/migrations/001_init.sql`, pégalo y pulsa **Run**.
-3. Tiene que salir *"Success. No rows returned"*.
+3. Haz lo mismo con `supabase/migrations/002_dos_campos.sql` (adapta la base de datos al juego con un campo por jugador).
+4. Tiene que salir *"Success. No rows returned"*.
 4. Compruébalo en **Table Editor**: deben aparecer `profiles` y `games`, las dos con la etiqueta **RLS enabled**. Por cómo están hechas las políticas, **no** debe salir ningún aviso de "RLS disabled".
 
 ## 3. Configurar la autenticación (IMPORTANTE para la demo)

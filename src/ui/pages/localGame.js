@@ -12,34 +12,37 @@ import { detectEvents } from '../render/events.js';
 import { createSound, playEvents } from '../sound.js';
 import { muteButtonHTML, bindMute } from './mute.js';
 
+// A juega en el campo de la izquierda (A D + W) y B en el de la derecha (← → + ↑).
 const BINDINGS = {
-  A: { left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'] },
-  B: { left: ['KeyA'], right: ['KeyD'], fire: ['KeyS'] },
+  A: { left: ['KeyA'], right: ['KeyD'], fire: ['KeyW'] },
+  B: { left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'] },
 };
 
-const REASONS = { ko: 'por KO', time: 'por tiempo', draw: '', abandon: 'por abandono' };
+const REASONS = { ko: 'por KO', clear: 'campo limpio', time: 'por tiempo', draw: '', abandon: 'por abandono' };
 
 function endText(state) {
   if (state.winner === null) return { title: 'EMPATE', subtitle: 'Pulsa R para repetir' };
-  const name = state.winner === 'A' ? 'ABAJO' : 'ARRIBA';
+  const name = state.winner === 'A' ? 'IZQUIERDA' : 'DERECHA';
   return { title: `GANA ${name}`, subtitle: `${REASONS[state.reason]} · Pulsa R` };
 }
 
 export function mountLocalGame(root) {
   root.innerHTML = `
     <section class="game-page">
-      ${playerHudHTML('B', 'Arriba · A D + S')}
-      <div class="board-wrap">
+      <div class="huds">
+        ${playerHudHTML('A', 'Izquierda · A D (W saca)')}
         <div class="clock"></div>
+        ${playerHudHTML('B', 'Derecha · ← → (↑ saca)')}
+      </div>
+      <div class="board-wrap">
         <canvas class="board"></canvas>
       </div>
-      ${playerHudHTML('A', 'Abajo · ← → + ↑')}
       <p class="hint">Modo local · R reinicia · M silencia ${muteButtonHTML()}</p>
     </section>`;
 
   const canvas = root.querySelector('canvas');
   const clock = root.querySelector('.clock');
-  const renderer = createRenderer(canvas);
+  const renderer = createRenderer(canvas, { left: 'A' });
   const keyboard = createKeyboard(BINDINGS);
   const sound = createSound();
   const unbindMute = bindMute(root, sound);

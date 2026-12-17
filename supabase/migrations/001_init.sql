@@ -81,6 +81,13 @@ alter table public.games    enable row level security;
 revoke all on public.profiles from anon;
 revoke all on public.games    from anon;
 
+-- Permiso de lectura explícito para los usuarios con sesión: no depende de la
+-- opción "Grant API access to new tables automatically" del proyecto.
+-- (RLS decide después QUÉ filas se ven.)
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant select on public.games    to authenticated;
+
 -- PROFILES: todos los usuarios autenticados ven los perfiles (ranking, rivales).
 drop policy if exists "perfiles visibles" on public.profiles;
 create policy "perfiles visibles" on public.profiles

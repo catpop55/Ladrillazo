@@ -15,7 +15,7 @@ import { muteButtonHTML, bindMute } from './mute.js';
 
 const BINDINGS = { me: { left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], fire: ['Space'] } };
 const SAVE_EVERY_MS = 1000;
-const REASONS = { ko: 'por KO', time: 'por tiempo', draw: 'empate', abandon: 'por abandono' };
+const REASONS = { ko: 'por KO', clear: 'campo limpio', time: 'por tiempo', draw: 'empate', abandon: 'por abandono' };
 const STATUS_TEXT = {
   joining: 'Conectando…',
   reconnecting: 'Reconectando…',
@@ -41,14 +41,16 @@ export function mountOnlineGame(root, { api, game, me }) {
 
   root.innerHTML = `
     <section class="game-page">
-      ${playerHudHTML(rival, escapeHtml(names[rival]))}
-      <div class="board-wrap">
+      <div class="huds">
+        ${playerHudHTML(role, `${escapeHtml(names[role])} (tú)`)}
         <div class="clock">-:--</div>
+        ${playerHudHTML(rival, escapeHtml(names[rival]))}
+      </div>
+      <div class="board-wrap">
         <canvas class="board"></canvas>
         <div class="net-status" hidden></div>
       </div>
-      ${playerHudHTML(role, `${escapeHtml(names[role])} (tú)`)}
-      <p class="hint">← → o A D para moverte · Espacio para disparar · M silencia ${muteButtonHTML()}${
+      <p class="hint">← → o A D para moverte · Espacio para sacar · M silencia ${muteButtonHTML()}${
         role === 'A' ? '<br />Eres el anfitrión: no cambies de pestaña durante la partida' : ''
       }</p>
       <div class="end-actions" hidden><a class="btn btn-primary" href="/" data-link>Volver al inicio</a></div>
@@ -57,7 +59,7 @@ export function mountOnlineGame(root, { api, game, me }) {
   const canvas = root.querySelector('canvas');
   const clock = root.querySelector('.clock');
   const netStatus = root.querySelector('.net-status');
-  const renderer = createRenderer(canvas, { flip: role === 'B' });
+  const renderer = createRenderer(canvas, { left: role }); // tu campo, siempre a la izquierda
   const keyboard = createKeyboard(BINDINGS);
   const sound = createSound();
   const unbindMute = bindMute(root, sound);

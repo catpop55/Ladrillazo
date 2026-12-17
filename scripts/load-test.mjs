@@ -56,8 +56,8 @@ function bots(seed) {
   const bot = (player) => () => {
     const state = sessions[player]?.getState();
     if (!state || rng.next() < 0.2) return { dir: 0, fire: false };
-    const dir = Math.sign(state.ball.x - state.paddles[player]);
-    return { dir: player === 'A' ? dir : -dir, fire: rng.next() < 0.03 };
+    // Cada bot sigue SU bola, en su campo.
+    return { dir: Math.sign(state.balls[player].x - state.paddles[player]), fire: rng.next() < 0.03 };
   };
   return { sessions, bot };
 }

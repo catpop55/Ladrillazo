@@ -1,50 +1,38 @@
-// Movimiento de la bola: 1 celda en diagonal por tick, con rebotes deterministas.
+// Movimiento de la bola de cada jugador dentro de SU campo, con rebotes deterministas.
 // Orden de resolución (documentado en el README):
-//   1. Pared lateral          → invierte dx
+//   1. Paredes: laterales → invierte dx; techo → invierte dy
 //   2. Ladrillos (horizontal y vertical; si no, diagonal) → golpe + rebote
-//   3. Plataforma             → rebote según la celda tocada
-//   4. Gol                    → si entra en la fila de una plataforma sin rebotar
+//   3. Plataforma → rebote según la celda tocada
+//   4. Bola perdida → si entra en la fila de la plataforma sin tocarla
 
-import {
-  COLS,
-  PADDLE_ROW,
-  GOAL_DAMAGE,
-  SERVE_WAIT,
-  BALL_MOVE_EVERY,
-  SPEEDUP_TICK,
-} from './constants.js';
+import { COLS, PADDLE_ROW, BALL_LOST_DAMAGE, SERVE_WAIT, BALL_MOVE_EVERY, SPEEDUP_TICK, DEBUFF_EVERY } from './constants.js';
 import { idx, getCell } from './board.js';
-import { covers, paddleHalf } from './paddle.js';
-import { serveBall } from './state.js';
-import { maybeSpawnDrop } from './powers.js';
+import { covers, paddleHalf, isActive } from './paddle.js';
+import { serveBall, randomDx } from './state.js';
+import { sendDebuff } from './debuffs.js';
 
-/** Resta 1 golpe a un ladrillo y anota el cambio en el diff. Si se rompe, puede soltar un poder. */
-export function hitBrick(state, x, y, changes, rng) {
-  const i = idx(x, y);
+/**
+ * Resta 1 golpe a un ladrillo del campo de `player` y anota el cambio en el diff.
+ * Cada DEBUFF_EVERY ladrillos rotos, se envía un debuff al rival.
+ */
+export function hitBrick(state, player, x, y, changes, rng) {
+  const i = idx(player, x, y);
   const value = state.bricks[i] - 1;
   state.bricks[i] = value;
   changes.push([i, value]);
-  if (value === 0) {
-    state.broken[state.ball.owner] += 1;
-    maybeSpawnDrop(state, x, y, state.ball.owner, rng);
-  }
+  if (value !== 0) return;
+  state.broken[player] += 1;
+  if (state.broken[player] % DEBUFF_EVERY === 0) sendDebuff(state, player, x, y, rng);
 }
 
-/** La bola va a media velocidad hasta el último minuto (muerte súbita). */
-export function ballMovesThisTick(tick) {
-  const every = tick >= SPEEDUP_TICK ? 1 : BALL_MOVE_EVERY;
-  return tick % every === 0;
+/** La bola va a media velocidad, salvo en el último minuto o con el debuff "bola rápida". */
+export function ballMovesThisTick(state, player, tick) {
+  const fast = tick >= SPEEDUP_TICK || isActive(state.fx[player].fast, tick);
+  return fast || tick % BALL_MOVE_EVERY === 0;
 }
 
 function outsideColumns(x) {
   return x < 0 || x >= COLS;
-}
-
-/** ¿De quién es la fila y (si es fila de plataforma)? */
-function rowOwner(y) {
-  if (y === PADDLE_ROW.A) return 'A';
-  if (y === PADDLE_ROW.B) return 'B';
-  return null;
 }
 
 /**
@@ -57,7 +45,7 @@ function paddleBounce(ball, paddleX, half, nextX) {
   const hitX = covers(paddleX, half, nextX) ? nextX : ball.x;
   const offset = hitX - paddleX;
   if (offset !== 0) ball.dx = Math.sign(offset);
-  ball.dy = -ball.dy;
+  ball.dy = -1;
 }
 
 /**
@@ -65,79 +53,80 @@ function paddleBounce(ball, paddleX, half, nextX) {
  * una bola en diagonal pura conserva la paridad de x+y, así que si solo mirase
  * la diagonal nunca tocaría la mitad de las celdas (como un alfil en el ajedrez).
  */
-export function bounceOffBricks(state, changes, rng) {
-  const ball = state.ball;
+export function bounceOffBricks(state, player, changes, rng) {
+  const ball = state.balls[player];
   const hx = ball.x + ball.dx;
   const vy = ball.y + ball.dy;
-  const hitH = getCell(state.bricks, hx, ball.y) > 0;
-  const hitV = getCell(state.bricks, ball.x, vy) > 0;
-  if (hitH) hitBrick(state, hx, ball.y, changes, rng);
-  if (hitV) hitBrick(state, ball.x, vy, changes, rng);
+  const hitH = getCell(state.bricks, player, hx, ball.y) > 0;
+  const hitV = getCell(state.bricks, player, ball.x, vy) > 0;
+  if (hitH) hitBrick(state, player, hx, ball.y, changes, rng);
+  if (hitV) hitBrick(state, player, ball.x, vy, changes, rng);
   if (hitH) ball.dx = -ball.dx;
   if (hitV) ball.dy = -ball.dy;
-  if (!hitH && !hitV && getCell(state.bricks, hx, vy) > 0) {
-    hitBrick(state, hx, vy, changes, rng);
+  if (!hitH && !hitV && getCell(state.bricks, player, hx, vy) > 0) {
+    hitBrick(state, player, hx, vy, changes, rng);
     ball.dx = -ball.dx;
     ball.dy = -ball.dy;
   }
 }
 
-/** Pasos 3 y 4: la bola va a entrar en la fila de `player`: rebota en su plataforma o es gol. */
+/** Pasos 3 y 4: la bola va a entrar en la fila de la plataforma: rebota o se pierde. */
 function reachPaddleRow(state, player, nextX, tick, rng) {
-  const ball = state.ball;
+  const ball = state.balls[player];
   const half = paddleHalf(state.fx[player], tick);
   const paddleX = state.paddles[player];
   const touches = covers(paddleX, half, nextX) || covers(paddleX, half, ball.x);
   if (!touches) {
-    scoreGoal(state, player, tick, rng);
+    loseBall(state, player, tick, rng);
     return;
   }
   paddleBounce(ball, paddleX, half, nextX);
-  ball.owner = player;
-  // Las filas junto a las plataformas nunca tienen ladrillos,
+  // La fila de encima de la plataforma nunca tiene ladrillos,
   // así que tras el rebote solo hay que vigilar la pared.
   if (outsideColumns(ball.x + ball.dx)) ball.dx = -ball.dx;
   ball.x += ball.dx;
   ball.y += ball.dy;
 }
 
-/** Avanza la bola un tick. `changes` recibe las celdas de ladrillos modificadas. */
-export function stepBall(state, tick, changes, rng) {
-  const ball = state.ball;
+/** Avanza la bola de `player` un tick. `changes` recibe las celdas de ladrillos modificadas. */
+export function stepBall(state, player, tick, changes, rng) {
+  const ball = state.balls[player];
 
-  // Mientras espera el saque, la bola sigue a la plataforma de quien saca.
+  // Mientras espera el saque, la bola sigue a la plataforma.
   if (tick < ball.waitUntil) {
-    ball.x = state.paddles[ball.owner];
+    ball.x = state.paddles[player];
     return;
   }
-  if (!ballMovesThisTick(tick)) return;
+  if (!ballMovesThisTick(state, player, tick)) return;
 
-  // 1. Pared lateral
+  // 1. Paredes
   if (outsideColumns(ball.x + ball.dx)) ball.dx = -ball.dx;
+  if (ball.y + ball.dy < 0) ball.dy = 1;
 
   // 2. Ladrillos
-  bounceOffBricks(state, changes, rng);
+  bounceOffBricks(state, player, changes, rng);
 
-  // Tras rebotar en un ladrillo la bola puede apuntar a la pared: entonces solo avanza en vertical.
+  // Tras rebotar en un ladrillo la bola puede apuntar a una pared: entonces
+  // solo avanza en vertical, o espera un tick si apunta al techo.
   let nextX = ball.x + ball.dx;
   if (outsideColumns(nextX)) nextX = ball.x;
   const nextY = ball.y + ball.dy;
+  if (nextY < 0) return;
 
-  // 3 y 4. Plataforma o gol
-  const player = rowOwner(nextY);
-  if (player !== null) {
+  // 3 y 4. Plataforma o bola perdida
+  if (nextY === PADDLE_ROW) {
     reachPaddleRow(state, player, nextX, tick, rng);
     return;
   }
 
   // Si tras los rebotes la casilla destino sigue ocupada, la bola espera un tick.
-  if (getCell(state.bricks, nextX, nextY) > 0) return;
+  if (getCell(state.bricks, player, nextX, nextY) > 0) return;
   ball.x = nextX;
   ball.y = nextY;
 }
 
-/** Gol contra `player`: pierde vida y saca él tras una pausa. */
-export function scoreGoal(state, player, tick, rng) {
-  state.lives[player] = Math.max(0, state.lives[player] - GOAL_DAMAGE);
-  serveBall(state, player, tick + SERVE_WAIT, rng);
+/** Se le cae la bola a `player`: pierde vida y vuelve a sacar tras una pausa. */
+export function loseBall(state, player, tick, rng) {
+  state.lives[player] = Math.max(0, state.lives[player] - BALL_LOST_DAMAGE);
+  serveBall(state, player, tick + SERVE_WAIT, randomDx(rng));
 }

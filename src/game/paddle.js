@@ -23,7 +23,7 @@ function clamp(value, min, max) {
 
 /**
  * Calcula la nueva x de una plataforma.
- * dir: -1 izquierda, 0 quieta, +1 derecha (en coordenadas del tablero).
+ * dir: -1 izquierda, 0 quieta, +1 derecha.
  * Efectos: congelar (no se mueve), ralentizar (solo en ticks pares)
  * e invertir (dirección cambiada). Siempre se ajusta a los bordes,
  * porque al acabar "encoger" la plataforma vuelve a medir 3.

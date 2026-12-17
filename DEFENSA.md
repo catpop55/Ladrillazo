@@ -6,17 +6,17 @@ Respuestas cortas para explicar de palabra. Al lado de cada una está el archivo
 
 ### 1. ¿Cómo has representado el tablero y por qué?
 Con dos capas:
-- **Ladrillos:** un `Uint8Array` plano de 15×21. Cada celda guarda los golpes que quedan (0 = vacía), y la celda `(x, y)` está en la posición `y * 15 + x`.
-- **Lo que se mueve:** bola, plataformas, poderes y proyectiles van en un objeto aparte.
+- **Ladrillos:** un `Uint8Array` plano con **los dos campos seguidos** (13×20 cada uno, 520 celdas). Cada celda guarda los golpes que quedan (0 = vacía). La celda `(x, y)` del campo de A está en `y * 13 + x`, y la del campo de B, 260 posiciones más allá.
+- **Lo que se mueve:** las dos bolas, las plataformas y los debuffs que caen van en un objeto aparte.
 
-Así la matriz solo cambia cuando se golpea un ladrillo, y un poder puede pasar por encima de un ladrillo sin borrarlo.
+Así la matriz solo cambia cuando se golpea (o se reconstruye) un ladrillo, y un debuff puede caer por encima de los ladrillos sin borrarlos.
 → `src/game/board.js`
 
 ### 2. ¿Por qué un array plano y no un array de arrays (`board[y][x]`)?
 - Es un solo bloque de memoria y no 21 arrays sueltos.
 - Acceder a una celda es una multiplicación y una suma.
 - Copiarlo es instantáneo.
-- Un `Uint8Array` usa 1 byte por celda (315 bytes en total).
+- Un `Uint8Array` usa 1 byte por celda (520 bytes en total).
 
 Además, ese mismo índice es el que viaja en los diffs y el que se usa en el array de Postgres.
 
@@ -41,7 +41,7 @@ Hay un test que simula cientos de ticks, aplica todos los diffs sobre el estado 
 → `src/game/step.js`
 
 ### 6. ¿Cómo haces que sea aleatorio pero testeable?
-Con un generador con semilla (**mulberry32**). Su estado se guarda dentro de `state.rngState`, así que la partida es reproducible. En los tests se le pasa un RNG falso para forzar, por ejemplo, que salga un poder concreto.
+Con un generador con semilla (**mulberry32**). Su estado se guarda dentro de `state.rngState`, así que la partida es reproducible. En los tests se le pasa un RNG falso para forzar, por ejemplo, que salga un debuff concreto.
 → `src/game/rng.js`
 
 ### 7. ¿Por qué no usas el SDK de Supabase? ¿Cómo hablas con él?
@@ -74,7 +74,7 @@ El **anfitrión** (quien crea la partida) es el único que simula:
 Supabase Free permite 100/s por proyecto (cuenta tanto los enviados como los entregados). Por eso hay que ahorrar mensajes. El movimiento se ve fluido porque el canvas **interpola** las posiciones entre dos estados.
 
 ### 11. ¿Y si juega toda la clase a la vez?
-- Con el plan Free caben unas **5 partidas simultáneas**. Hay un test de carga con 10 partidas (178 mensajes/s, todas sincronizadas y sin mezclarse).
+- Con el plan Free caben unas **5-6 partidas simultáneas** (medido contra el Supabase real: 16,6 mensajes/s por partida). Hay un test de carga con 10 partidas (178 mensajes/s, todas sincronizadas y sin mezclarse).
 - Para la demo hace falta el plan Pro (500/s) o que soporte suba el límite.
 - `npm run load-test` mide el proyecto real.
 - Cada partida usa su propio canal `game-<uuid>`, así que no se pisan entre ellas.
@@ -159,6 +159,9 @@ En Vercel, un *rewrite* sirve `index.html` en cualquier ruta.
 ## Preguntas extra rápidas
 - **¿Por qué ticks y no tiempo continuo?** Porque el juego es una matriz: todo ocupa celdas, las colisiones son comparaciones de enteros y es determinista.
 - **¿Por qué la bola mira los vecinos ortogonales?** En diagonal, `x+y` siempre tiene la misma paridad (como el alfil en ajedrez). Si solo mirase la diagonal, nunca tocaría la mitad de los ladrillos.
-- **¿Cómo ve el invitado su plataforma abajo?** El canvas dibuja girado 180° (`flip`) y sus teclas se invierten. La lógica no cambia.
+- **¿Por qué cada uno ve su campo a la izquierda?** El renderer recibe `left: role` y dibuja ese campo primero. Solo cambia el dibujo: la lógica y los datos son los mismos para los dos.
+- **¿Por qué cambiaste el diseño a mitad del proyecto?** Con un tablero compartido y los ladrillos en medio, la bola se quedaba en un lado hasta abrir hueco y el otro jugador no jugaba. Con un campo por jugador los dos juegan siempre. La arquitectura aguantó el cambio: la red, Supabase y los diffs no se tocaron, solo `src/game` y el dibujo.
+- **¿Cómo se gana?** Rompiendo todos tus ladrillos antes que el rival, o dejándolo a 0 de vida. Si se acaba el tiempo, gana quien tenga menos ladrillos y, si empatan, más vida (`checkEnd` en `src/game/step.js`).
+- **¿Cuándo cae un debuff?** Cada 5 ladrillos que rompes (`broken % 5 === 0`), en el campo rival y desde la misma posición del ladrillo. Se puede esquivar.
 - **¿Cómo se protege contra XSS?** Los nombres de usuario pasan por `escapeHtml` antes de meterlos en `innerHTML`, y además la base de datos solo admite `[A-Za-z0-9_]`.
 - **¿Por qué el lobby usa polling y no Realtime?** Una consulta cada 3 s es simple, no gasta mensajes de Realtime (que se reservan para las partidas) y aguanta a toda la clase.

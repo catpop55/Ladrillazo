@@ -1,206 +1,237 @@
 import { describe, it, expect } from 'vitest';
-import { stepBall, hitBrick, scoreGoal, ballMovesThisTick } from '../../src/game/ball.js';
-import { idx, getCell } from '../../src/game/board.js';
-import {
-  PADDLE_ROW,
-  START_LIFE,
-  GOAL_DAMAGE,
-  SERVE_WAIT,
-  SPEEDUP_TICK,
-} from '../../src/game/constants.js';
+import { hitBrick, ballMovesThisTick, bounceOffBricks, stepBall, loseBall } from '../../src/game/ball.js';
+import { getCell, idx } from '../../src/game/board.js';
+import { PADDLE_ROW, ROWS, BALL_LOST_DAMAGE, SERVE_WAIT, SPEEDUP_TICK, DEBUFF_EVERY } from '../../src/game/constants.js';
 import { emptyState, putBrick, fakeRng } from './helpers.js';
 
-const NO_DROP = () => fakeRng(0.99); // el RNG nunca suelta poder
-const T = 100;
+const rng = () => fakeRng(0.9);
 
-function run(state, rng = NO_DROP()) {
+/** Estado con la bola de A en (x, y) moviéndose en (dx, dy), en un tick en que se mueve. */
+function withBall(x, y, dx, dy) {
+  const s = emptyState();
+  s.balls.A = { x, y, dx, dy, waitUntil: 0 };
+  return s;
+}
+
+function stepA(s, tick = 100) {
   const changes = [];
-  stepBall(state, T, changes, rng);
+  stepBall(s, 'A', tick, changes, rng());
   return changes;
 }
 
-describe('bola: velocidad', () => {
-  it('a media velocidad hasta el último minuto, después en todos los ticks', () => {
-    expect(ballMovesThisTick(100)).toBe(true);
-    expect(ballMovesThisTick(101)).toBe(false);
-    expect(ballMovesThisTick(SPEEDUP_TICK + 1)).toBe(true);
-  });
-
-  it('en un tick impar (antes de la aceleración) la bola no se mueve', () => {
+describe('hitBrick', () => {
+  it('resta un golpe y lo anota en los cambios', () => {
     const s = emptyState();
-    stepBall(s, 101, [], NO_DROP());
-    expect(s.ball).toMatchObject({ x: 7, y: 10 });
-  });
-});
-
-describe('bola: movimiento libre y paredes', () => {
-  it('se mueve una celda en diagonal', () => {
-    const s = emptyState();
-    run(s);
-    expect(s.ball).toMatchObject({ x: 8, y: 11, dx: 1, dy: 1 });
-  });
-
-  it('mientras espera el saque sigue a la plataforma de quien saca', () => {
-    const s = emptyState();
-    s.ball = { x: 7, y: 19, dx: 1, dy: -1, owner: 'A', waitUntil: T + 5 };
-    s.paddles.A = 3;
-    run(s);
-    expect(s.ball).toMatchObject({ x: 3, y: 19 });
-  });
-
-  it('rebota en la pared derecha y en la izquierda', () => {
-    const s = emptyState({ ball: { x: 14, y: 10, dx: 1, dy: 1, owner: 'A', waitUntil: 0 } });
-    run(s);
-    expect(s.ball).toMatchObject({ x: 13, y: 11, dx: -1 });
-    s.ball = { x: 0, y: 10, dx: -1, dy: -1, owner: 'A', waitUntil: 0 };
-    run(s);
-    expect(s.ball).toMatchObject({ x: 1, y: 9, dx: 1 });
-  });
-});
-
-describe('bola: ladrillos', () => {
-  it('vecino horizontal: golpe y rebote en x', () => {
-    const s = emptyState();
-    putBrick(s, 8, 10, 2);
-    const changes = run(s);
-    expect(changes).toEqual([[idx(8, 10), 1]]);
-    expect(s.ball).toMatchObject({ x: 6, y: 11, dx: -1, dy: 1 });
-  });
-
-  it('vecino vertical: golpe y rebote en y', () => {
-    const s = emptyState();
-    putBrick(s, 7, 11, 2);
-    run(s);
-    expect(s.ball).toMatchObject({ x: 8, y: 9, dx: 1, dy: -1 });
-  });
-
-  it('los dos vecinos a la vez: golpea ambos y rebota en esquina', () => {
-    const s = emptyState();
-    putBrick(s, 8, 10, 2);
-    putBrick(s, 7, 11, 2);
-    const changes = run(s);
-    expect(changes).toHaveLength(2);
-    expect(s.ball).toMatchObject({ x: 6, y: 9, dx: -1, dy: -1 });
-  });
-
-  it('solo la diagonal: golpea y vuelve por donde venía', () => {
-    const s = emptyState();
-    putBrick(s, 8, 11, 3);
-    run(s);
-    expect(getCell(s.bricks, 8, 11)).toBe(2);
-    expect(s.ball).toMatchObject({ x: 6, y: 9, dx: -1, dy: -1 });
-  });
-
-  it('si tras rebotar el destino está ocupado, la bola espera un tick', () => {
-    const s = emptyState();
-    putBrick(s, 8, 10, 2);
-    putBrick(s, 6, 11, 2);
-    run(s);
-    expect(s.ball).toMatchObject({ x: 7, y: 10, dx: -1, dy: 1 });
-  });
-
-  it('si tras rebotar apunta a la pared, solo avanza en vertical', () => {
-    const s = emptyState({ ball: { x: 0, y: 10, dx: -1, dy: 1, owner: 'A', waitUntil: 0 } });
-    putBrick(s, 1, 10, 2);
-    run(s);
-    expect(s.ball).toMatchObject({ x: 0, y: 11, dx: -1 });
-  });
-
-  it('romper un ladrillo suma al dueño de la bola y puede soltar un poder hacia él', () => {
-    const s = emptyState();
-    s.ball.owner = 'B';
-    putBrick(s, 8, 10, 1);
-    run(s, fakeRng(0.1, 0));
-    expect(s.broken.B).toBe(1);
-    expect(s.drops).toEqual([{ x: 8, y: 10, kind: 'freeze', to: 'B' }]);
-  });
-
-  it('hitBrick sin romper no suma ni suelta nada', () => {
-    const s = emptyState();
-    putBrick(s, 2, 2, 3);
+    putBrick(s, 'A', 3, 3, 2);
     const changes = [];
-    hitBrick(s, 2, 2, changes, fakeRng(0));
-    expect(changes).toEqual([[idx(2, 2), 2]]);
+    hitBrick(s, 'A', 3, 3, changes, rng());
+    expect(getCell(s.bricks, 'A', 3, 3)).toBe(1);
+    expect(changes).toEqual([[idx('A', 3, 3), 1]]);
     expect(s.broken.A).toBe(0);
+  });
+
+  it('al romperlo suma 1 a los rotos de ese jugador', () => {
+    const s = emptyState();
+    putBrick(s, 'B', 3, 3, 1);
+    hitBrick(s, 'B', 3, 3, [], rng());
+    expect(s.broken).toEqual({ A: 0, B: 1 });
     expect(s.drops).toEqual([]);
   });
-});
 
-describe('bola: plataformas', () => {
-  const nearA = (x, dx) => ({ x, y: PADDLE_ROW.A - 1, dx, dy: 1, owner: 'B', waitUntil: 0 });
-
-  it('celda central: mantiene dx, invierte dy y la bola pasa a ser de A', () => {
-    const s = emptyState({ ball: nearA(7, 1) });
-    s.paddles.A = 8;
-    run(s);
-    expect(s.ball).toMatchObject({ x: 8, y: PADDLE_ROW.A - 2, dx: 1, dy: -1, owner: 'A' });
-  });
-
-  it('celda izquierda: sale hacia la izquierda', () => {
-    const s = emptyState({ ball: nearA(7, 1) });
-    s.paddles.A = 9;
-    run(s);
-    expect(s.ball).toMatchObject({ x: 6, dx: -1, dy: -1 });
-  });
-
-  it('celda derecha: sale hacia la derecha', () => {
-    const s = emptyState({ ball: nearA(9, -1) });
-    s.paddles.A = 7;
-    run(s);
-    expect(s.ball).toMatchObject({ x: 10, dx: 1, dy: -1 });
-  });
-
-  it('golpe de canto: usa la celda bajo la bola', () => {
-    const s = emptyState({ ball: nearA(7, 1) });
-    s.paddles.A = 6; // cubre 5..7; el destino (8) no, pero la bola (7) sí
-    run(s);
-    expect(s.ball).toMatchObject({ x: 8, dx: 1, dy: -1 });
-  });
-
-  it('rebote junto a la pared: si sale hacia fuera, se corrige', () => {
-    const s = emptyState({ ball: nearA(14, -1) });
-    s.paddles.A = 12; // destino 13 = celda derecha → dx = +1 → fuera → -1
-    run(s);
-    expect(s.ball).toMatchObject({ x: 13, y: PADDLE_ROW.A - 2, dx: -1 });
-  });
-
-  it('plataforma encogida: cuenta como centro', () => {
-    const s = emptyState({ ball: nearA(7, 1) });
-    s.paddles.A = 8;
-    s.fx.A.shrink = T + 10;
-    run(s);
-    expect(s.ball).toMatchObject({ dx: 1, dy: -1 });
-  });
-
-  it('rebote en la plataforma de arriba (B)', () => {
-    const s = emptyState({ ball: { x: 7, y: 1, dx: 1, dy: -1, owner: 'A', waitUntil: 0 } });
-    s.paddles.B = 8;
-    run(s);
-    expect(s.ball).toMatchObject({ x: 8, y: 2, dy: 1, owner: 'B' });
-  });
-});
-
-describe('bola: goles', () => {
-  it('si A no la para, A pierde vida y saca él tras una pausa', () => {
-    const s = emptyState({ ball: { x: 7, y: 19, dx: 1, dy: 1, owner: 'B', waitUntil: 0 } });
-    s.paddles.A = 2;
-    run(s, fakeRng(0.9));
-    expect(s.lives.A).toBe(START_LIFE - GOAL_DAMAGE);
-    expect(s.ball).toMatchObject({ x: 2, y: PADDLE_ROW.A - 1, dy: -1, owner: 'A', waitUntil: T + SERVE_WAIT });
-  });
-
-  it('gol contra B', () => {
-    const s = emptyState({ ball: { x: 7, y: 1, dx: 1, dy: -1, owner: 'A', waitUntil: 0 } });
-    s.paddles.B = 12;
-    run(s);
-    expect(s.lives.B).toBe(START_LIFE - GOAL_DAMAGE);
-    expect(s.ball.owner).toBe('B');
-  });
-
-  it('la vida no baja de 0', () => {
+  it(`cada ${DEBUFF_EVERY} ladrillos rotos cae un debuff en el campo rival, desde esa posición`, () => {
     const s = emptyState();
-    s.lives.A = 10;
-    scoreGoal(s, 'A', T, fakeRng(0.5));
-    expect(s.lives.A).toBe(0);
+    s.broken.A = DEBUFF_EVERY - 1;
+    putBrick(s, 'A', 4, 2, 1);
+    hitBrick(s, 'A', 4, 2, [], fakeRng(0));
+    expect(s.drops).toEqual([{ x: 4, y: 2, kind: 'freeze', to: 'B' }]);
+  });
+});
+
+describe('ballMovesThisTick', () => {
+  it('normal: 1 de cada 2 ticks', () => {
+    const s = emptyState();
+    expect(ballMovesThisTick(s, 'A', 100)).toBe(true);
+    expect(ballMovesThisTick(s, 'A', 101)).toBe(false);
+  });
+
+  it('con "bola rápida" o en el último minuto: todos los ticks', () => {
+    const s = emptyState();
+    s.fx.A.fast = 200;
+    expect(ballMovesThisTick(s, 'A', 101)).toBe(true);
+    expect(ballMovesThisTick(s, 'B', 101)).toBe(false);
+    expect(ballMovesThisTick(s, 'B', SPEEDUP_TICK + 1)).toBe(true);
+  });
+});
+
+describe('stepBall', () => {
+  it('esperando el saque, sigue a la plataforma', () => {
+    const s = withBall(6, PADDLE_ROW - 1, 1, -1);
+    s.balls.A.waitUntil = 200;
+    s.paddles.A = 3;
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 3, y: PADDLE_ROW - 1 });
+  });
+
+  it('en un tick sin movimiento no se mueve', () => {
+    const s = withBall(6, 10, 1, 1);
+    stepA(s, 101);
+    expect(s.balls.A).toMatchObject({ x: 6, y: 10 });
+  });
+
+  it('avanza en diagonal', () => {
+    const s = withBall(6, 10, 1, 1);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 7, y: 11 });
+  });
+
+  it('rebota en las paredes laterales', () => {
+    const s = withBall(12, 10, 1, 1);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 11, y: 11, dx: -1 });
+    const t = withBall(0, 10, -1, 1);
+    stepA(t);
+    expect(t.balls.A).toMatchObject({ x: 1, dx: 1 });
+  });
+
+  it('rebota en el techo', () => {
+    const s = withBall(6, 0, 1, -1);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 7, y: 1, dy: 1 });
+  });
+
+  it('ladrillo en horizontal: lo golpea e invierte dx', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'A', 6, 8, 1);
+    const changes = stepA(s);
+    expect(changes).toEqual([[idx('A', 6, 8), 0]]);
+    expect(s.balls.A).toMatchObject({ x: 4, y: 7, dx: -1, dy: -1 });
+  });
+
+  it('ladrillo en vertical: lo golpea e invierte dy', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'A', 5, 7, 2);
+    stepA(s);
+    expect(getCell(s.bricks, 'A', 5, 7)).toBe(1);
+    expect(s.balls.A).toMatchObject({ x: 6, y: 9, dx: 1, dy: 1 });
+  });
+
+  it('ladrillos en horizontal y vertical a la vez: golpea los dos', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'A', 6, 8, 1);
+    putBrick(s, 'A', 5, 7, 1);
+    const changes = stepA(s);
+    expect(changes).toHaveLength(2);
+    expect(s.balls.A).toMatchObject({ x: 4, y: 9, dx: -1, dy: 1 });
+  });
+
+  it('solo en diagonal: lo golpea e invierte las dos direcciones', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'A', 6, 7, 1);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 4, y: 9, dx: -1, dy: 1 });
+  });
+
+  it('si tras rebotar el destino sigue ocupado, espera un tick', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'A', 6, 7, 1);
+    putBrick(s, 'A', 4, 9, 3);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 5, y: 8, dx: -1, dy: 1 });
+  });
+
+  it('si tras un ladrillo apunta a la pared, solo avanza en vertical', () => {
+    const s = withBall(0, 8, -1, -1);
+    putBrick(s, 'A', 1, 8, 1); // la pared le da dx=+1 y el ladrillo se lo vuelve a girar
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 0, y: 7, dx: -1 });
+  });
+
+  it('si tras un ladrillo apunta al techo, espera un tick', () => {
+    const s = withBall(5, 0, 1, 1);
+    putBrick(s, 'A', 5, 1, 1);
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 5, y: 0, dy: -1 });
+  });
+
+  it('cada bola solo choca con los ladrillos de su campo', () => {
+    const s = withBall(5, 8, 1, -1);
+    putBrick(s, 'B', 6, 8, 1);
+    stepA(s);
+    expect(getCell(s.bricks, 'B', 6, 8)).toBe(1);
+    expect(s.balls.A).toMatchObject({ x: 6, y: 7 });
+  });
+
+  // Tras rebotar, la bola sale desde su celda (no desde la de destino).
+  it('plataforma: el lado izquierdo la manda a la izquierda y el derecho a la derecha', () => {
+    const s = withBall(5, PADDLE_ROW - 1, -1, 1);
+    s.paddles.A = 5; // cubre 4..6; destino x=4 → lado izquierdo
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 4, y: PADDLE_ROW - 2, dx: -1, dy: -1 });
+    const t = withBall(5, PADDLE_ROW - 1, 1, 1);
+    t.paddles.A = 5; // destino x=6 → lado derecho
+    stepA(t);
+    expect(t.balls.A).toMatchObject({ x: 6, dx: 1, dy: -1 });
+  });
+
+  it('plataforma: lado contrario a la bola le cambia la dirección', () => {
+    const s = withBall(6, PADDLE_ROW - 1, 1, 1);
+    s.paddles.A = 8; // destino x=7 → lado izquierdo
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 5, dx: -1, dy: -1 });
+  });
+
+  it('plataforma: el centro mantiene la dirección', () => {
+    const s = withBall(6, PADDLE_ROW - 1, 1, 1);
+    s.paddles.A = 7;
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 7, dx: 1, dy: -1 });
+  });
+
+  it('plataforma: golpe de canto (cubre la celda de la bola pero no el destino)', () => {
+    const s = withBall(5, PADDLE_ROW - 1, 1, 1);
+    s.paddles.A = 4; // cubre 3..5; destino 6 no, pero 5 sí
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 6, dx: 1, dy: -1 });
+  });
+
+  it('plataforma junto a la pared: tras rebotar no se sale', () => {
+    const s = withBall(0, PADDLE_ROW - 1, -1, 1);
+    s.paddles.A = 2; // la pared le da dx=+1, destino 1 → lado izquierdo → dx=-1 → pared otra vez
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 1, y: PADDLE_ROW - 2, dx: 1 });
+  });
+
+  it('plataforma encogida: solo la celda central', () => {
+    const s = withBall(5, PADDLE_ROW - 1, 1, 1);
+    s.paddles.A = 6;
+    s.fx.A.shrink = 200;
+    stepA(s);
+    expect(s.balls.A).toMatchObject({ x: 6, dx: 1, dy: -1 });
+  });
+
+  it('si no la toca, pierde la bola', () => {
+    const s = withBall(5, PADDLE_ROW - 1, 1, 1);
+    s.paddles.A = 10;
+    stepA(s);
+    expect(s.lives.A).toBe(100 - BALL_LOST_DAMAGE);
+    expect(s.balls.A).toMatchObject({ x: 10, y: PADDLE_ROW - 1, dy: -1, waitUntil: 100 + SERVE_WAIT });
+  });
+});
+
+describe('bounceOffBricks y loseBall', () => {
+  it('bounceOffBricks sin ladrillos no cambia nada', () => {
+    const s = withBall(5, 8, 1, -1);
+    const changes = [];
+    bounceOffBricks(s, 'A', changes, rng());
+    expect(changes).toEqual([]);
+    expect(s.balls.A).toMatchObject({ dx: 1, dy: -1 });
+  });
+
+  it('loseBall no baja la vida de 0 y saca en dirección aleatoria', () => {
+    const s = emptyState();
+    s.lives.B = 5;
+    loseBall(s, 'B', 300, fakeRng(0.1));
+    expect(s.lives.B).toBe(0);
+    expect(s.balls.B).toMatchObject({ dx: -1, waitUntil: 300 + SERVE_WAIT, y: ROWS - 2 });
   });
 });

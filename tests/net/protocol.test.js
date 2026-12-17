@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { validDiff, validSnapshot, validInput, validEnd, toResult } from '../../src/net/protocol.js';
 import { createGame } from '../../src/game/state.js';
 import { toSnapshot } from '../../src/game/diff.js';
+import { BOARD_CELLS } from '../../src/game/constants.js';
 
 describe('protocol: validación de mensajes', () => {
   it('diff válido', () => {
@@ -17,7 +18,7 @@ describe('protocol: validación de mensajes', () => {
     ['b no es array', { f: 0, t: 1, b: {}, s: {} }],
     ['celda no es array', { f: 0, t: 1, b: [5], s: {} }],
     ['índice negativo', { f: 0, t: 1, b: [[-1, 0]], s: {} }],
-    ['índice fuera', { f: 0, t: 1, b: [[315, 0]], s: {} }],
+    ['índice fuera', { f: 0, t: 1, b: [[BOARD_CELLS, 0]], s: {} }],
     ['índice no entero', { f: 0, t: 1, b: [['a', 0]], s: {} }],
     ['valor no entero', { f: 0, t: 1, b: [[0, 'x']], s: {} }],
     ['valor negativo', { f: 0, t: 1, b: [[0, -1]], s: {} }],

@@ -10,15 +10,15 @@ const SOUNDS = {
   hit: [[520, 520, 0.05, 'square', 0]],
   break: [[660, 990, 0.09, 'square', 0]],
   bounce: [[300, 300, 0.05, 'triangle', 0]],
-  goal: [[440, 110, 0.45, 'sawtooth', 0]],
+  lost: [[440, 110, 0.45, 'sawtooth', 0]],
   damage: [[200, 80, 0.25, 'square', 0]],
-  pickup: [
+  debuff: [[300, 120, 0.3, 'sawtooth', 0]],
+  rebuild: [[180, 360, 0.2, 'square', 0]],
+  send: [
     [520, 520, 0.06, 'square', 0],
     [700, 700, 0.06, 'square', 0.06],
     [940, 940, 0.08, 'square', 0.12],
   ],
-  shoot: [[900, 250, 0.15, 'sawtooth', 0]],
-  shield: [[300, 900, 0.2, 'triangle', 0]],
   win: [
     [523, 523, 0.12, 'square', 0],
     [659, 659, 0.12, 'square', 0.12],
@@ -75,10 +75,13 @@ export function createSound() {
   };
 }
 
-/** Traduce los eventos del juego a sonidos. `me` = jugador local (para ganar/perder). */
+/**
+ * Traduce los eventos del juego a sonidos. `me` = jugador local (null en el modo local).
+ * En online solo suena lo que pasa en tu campo, para no oír también la partida del rival.
+ */
 export function playEvents(sound, events, me = null) {
   for (const e of events) {
     if (e.type === 'end') sound.play(me === null || e.winner === me ? 'win' : 'lose');
-    else sound.play(e.type);
+    else if (me === null || e.player === me) sound.play(e.type);
   }
 }

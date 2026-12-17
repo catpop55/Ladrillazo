@@ -5,7 +5,7 @@
 // | hello  | invitado| {}                                        | al unirse / reconectar / desincronizado |
 // | snap   | anfitrión| { state: snapshot }                      | respuesta a hello              |
 // | d      | anfitrión| { f, t, b, s } (diff de 2 ticks)         | 5 veces por segundo            |
-// | in     | invitado| { d: -1|0|1 } o { f: 1 }                  | al cambiar la tecla / disparar |
+// | in     | invitado| { d: -1|0|1 } o { f: 1 }                  | al cambiar la tecla / sacar   |
 // | ping   | invitado| {}                                        | cada 3 s si no ha enviado nada |
 // | end    | anfitrión| { winner, reason, lives, broken }        | una vez, al terminar           |
 //
@@ -13,7 +13,7 @@
 // del invitado es que se ha perdido algún mensaje, y el invitado pide un snapshot nuevo.
 // Todo lo que llega se valida: un mensaje malformado se ignora sin romper el juego.
 
-import { COLS, ROWS } from '../game/constants.js';
+import { BOARD_CELLS } from '../game/constants.js';
 import { STATE_KEYS } from '../game/diff.js';
 
 export const EVENTS = { HELLO: 'hello', SNAP: 'snap', DIFF: 'd', INPUT: 'in', PING: 'ping', END: 'end' };
@@ -21,7 +21,7 @@ export const EVENTS = { HELLO: 'hello', SNAP: 'snap', DIFF: 'd', INPUT: 'in', PI
 export const NET_EVERY = 2; // ticks por mensaje de diff (10 Hz de simulación → 5 Hz de red)
 export const CHECKPOINT_EVERY = 50; // ticks entre checkpoints del tablero en la BD (5 s)
 
-const CELLS = COLS * ROWS;
+const CELLS = BOARD_CELLS;
 const isInt = Number.isInteger;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 

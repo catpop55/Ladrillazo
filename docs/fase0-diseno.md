@@ -1,5 +1,7 @@
 # Fase 0 – Diseño
 
+> ⚠️ **Documento histórico.** Este es el diseño original (un tablero compartido con los ladrillos en medio). Tras probarlo se rediseñó: ahora **cada jugador tiene su propio campo** y romper ladrillos envía debuffs al rival. Las reglas actuales están en el [README](../README.md#1-el-juego-y-sus-reglas).
+
 > Documento de trabajo. Cuando se apruebe, su contenido pasará al README.md y a DEFENSA.md.
 > Nombre provisional del juego: **Ladrillazo** (pendiente de confirmar).
 

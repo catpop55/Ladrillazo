@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHostSession, fullBoard } from '../../src/net/hostSession.js';
 import { EVENTS } from '../../src/net/protocol.js';
 import { createGame } from '../../src/game/state.js';
-import { COUNTDOWN_TICKS } from '../../src/game/constants.js';
+import { COUNTDOWN_TICKS, BOARD_CELLS } from '../../src/game/constants.js';
 import { fakeChannel, fakeDb, timers } from './fakeChannel.js';
 
 function setup(overrides = {}) {
@@ -44,7 +44,7 @@ describe('host: inicio y espera del invitado', () => {
     const { channel, db, host } = setup();
     host.start();
     channel.emit(EVENTS.HELLO, {});
-    expect(channel.sentOf(EVENTS.SNAP)[0].state.bricks).toHaveLength(315);
+    expect(channel.sentOf(EVENTS.SNAP)[0].state.bricks).toHaveLength(BOARD_CELLS);
     expect(db.saveBoard).toHaveBeenCalledWith('g1', fullBoard(createGame(42)), 0);
     channel.emit(EVENTS.HELLO, {}); // reconexión del invitado
     expect(channel.sentOf(EVENTS.SNAP)).toHaveLength(2);
@@ -54,7 +54,7 @@ describe('host: inicio y espera del invitado', () => {
 
   it('fullBoard convierte todo el tablero en pares [índice, valor]', () => {
     const board = fullBoard(createGame(1));
-    expect(board).toHaveLength(315);
+    expect(board).toHaveLength(BOARD_CELLS);
     expect(board[5]).toEqual([5, 0]);
   });
 });
@@ -77,21 +77,25 @@ describe('host: simulación y envío de diffs', () => {
     localInput.dir = -1;
     channel.emit(EVENTS.INPUT, { d: 1 });
     await vi.advanceTimersByTimeAsync(100);
-    expect(host.getState().paddles).toEqual({ A: 6, B: 8 });
+    expect(host.getState().paddles).toEqual({ A: 5, B: 7 });
     channel.emit(EVENTS.INPUT, { d: 0 });
     channel.emit(EVENTS.INPUT, { d: 7 }); // inválido: se ignora
     await vi.advanceTimersByTimeAsync(100);
-    expect(host.getState().paddles.B).toBe(8);
+    expect(host.getState().paddles.B).toBe(7);
   });
 
-  it('el disparo del invitado se usa una sola vez', async () => {
+  it('el saque (Espacio) del invitado se usa una sola vez', async () => {
     const { channel, host } = setup();
     host.start();
     channel.emit(EVENTS.HELLO, {});
-    host.getState().inv.B = ['slow', 'freeze'];
+    host.getState().tick = 50;
+    host.getState().balls.B.waitUntil = 60;
     channel.emit(EVENTS.INPUT, { f: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(host.getState().balls.B.waitUntil).toBe(51); // saca ya
+    host.getState().balls.B.waitUntil = 100;
     await vi.advanceTimersByTimeAsync(200);
-    expect(host.getState().inv.B).toEqual(['freeze']);
+    expect(host.getState().balls.B.waitUntil).toBe(100); // el saque ya se gastó
   });
 
   it('checkpoint del tablero cada 50 ticks si ha habido cambios', async () => {
@@ -99,16 +103,18 @@ describe('host: simulación y envío de diffs', () => {
     host.start();
     channel.emit(EVENTS.HELLO, {});
     db.saveBoard.mockClear();
-    host.getState().bricks.fill(0); // sin ladrillos no puede haber cambios
+    // Con las dos bolas paradas no puede haber cambios
+    host.getState().balls.A.waitUntil = 1e9;
+    host.getState().balls.B.waitUntil = 1e9;
     await vi.advanceTimersByTimeAsync(5000);
     expect(db.saveBoard).not.toHaveBeenCalled();
-    // Bola pegada a un ladrillo (x=8, y=10 → índice 158) para que haya un cambio
+    // Bola de A pegada a un ladrillo (campo A, x=8, y=10 → índice 10*13+8 = 138) para que haya un cambio
     const s = host.getState();
-    s.bricks[158] = 3;
-    s.ball = { x: 7, y: 10, dx: 1, dy: 1, owner: 'A', waitUntil: 0 };
+    s.bricks[138] = 3;
+    s.balls.A = { x: 7, y: 10, dx: 1, dy: 1, waitUntil: 0 };
     await vi.advanceTimersByTimeAsync(5000);
     const [gameId, changes, tick] = db.saveBoard.mock.calls[0];
-    expect([gameId, changes[0], tick]).toEqual(['g1', [158, 2], 100]);
+    expect([gameId, changes[0], tick]).toEqual(['g1', [138, 2], 100]);
   });
 
   it('los errores de la BD no paran la partida', async () => {
@@ -197,7 +203,7 @@ describe('host: reconexión y parada', () => {
 
   it('la cuenta atrás está incluida en el estado inicial', () => {
     const { host } = setup();
-    expect(host.getState().ball.waitUntil).toBe(COUNTDOWN_TICKS);
+    expect(host.getState().balls.A.waitUntil).toBe(COUNTDOWN_TICKS);
   });
 });
 
