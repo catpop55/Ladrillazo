@@ -1,0 +1,27 @@
+{
+  "name": "ladrillazo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rompeladrillos 1 contra 1 en tiempo real sobre un tablero matricial",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:ci": "vitest run --coverage",
+    "coverage": "vitest run --coverage",
+    "check:supabase": "node --env-file=.env scripts/check-supabase.mjs",
+    "prepare": "husky",
+    "load-test": "node --env-file=.env scripts/load-test.mjs"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "husky": "^9.1.7",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

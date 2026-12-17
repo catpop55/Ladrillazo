@@ -1,0 +1,3 @@
+# Antes de cada git push: tests + cobertura al 100%. Si fallan, el push se cancela.
+echo "▶ Ejecutando tests y cobertura antes del push..."
+npm run test:ci

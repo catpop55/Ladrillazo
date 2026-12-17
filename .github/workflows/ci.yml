@@ -1,0 +1,35 @@
+# Integración continua: en cada push y pull request se ejecutan los tests con cobertura
+# (umbral 100% en src/game, src/api y src/net) y el build. Si algo falla, el check sale en rojo.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Tests + cobertura (umbral 100%)
+        run: npm run test:ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Guardar el informe de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
