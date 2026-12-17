@@ -4,7 +4,7 @@
 // Valor de cada celda: 0 = vacía, 1..3 = golpes que le quedan al ladrillo.
 // Índice plano: i = inicioDelCampo + y * COLS + x (acceso O(1), memoria contigua, 1 byte por celda).
 
-import { COLS, ROWS, FIELD_CELLS, BOARD_CELLS, BRICK_HP_BY_ROW, BRICK_FILL } from './constants.js';
+import { COLS, ROWS, FIELD_CELLS, BOARD_CELLS, BRICK_HP_BY_ROW, BRICK_FILL, PLAYERS } from './constants.js';
 
 /** Primera celda del campo de cada jugador. */
 export function fieldStart(player) {
@@ -32,20 +32,30 @@ export function getCell(bricks, player, x, y) {
 }
 
 /**
- * Genera los ladrillos: el dibujo es simétrico de izquierda a derecha
- * y es EL MISMO en los dos campos, para que nadie tenga ventaja.
+ * Elige `count` columnas distintas al azar (mezcla de Fisher-Yates, solo las primeras).
+ */
+export function randomColumns(rng, count) {
+  const cols = Array.from({ length: COLS }, (_, x) => x);
+  for (let i = 0; i < count; i++) {
+    const j = i + Math.floor(rng.next() * (COLS - i));
+    [cols[i], cols[j]] = [cols[j], cols[i]];
+  }
+  return cols.slice(0, count);
+}
+
+/**
+ * Genera los ladrillos. Para que sea justo pero no idéntico:
+ * - en cada fila, los dos campos tienen EL MISMO número de ladrillos (y los mismos golpes),
+ * - pero cada campo los tiene en columnas distintas, elegidas al azar.
  */
 export function createBricks(rng) {
   const bricks = new Uint8Array(BOARD_CELLS);
-  const half = Math.ceil(COLS / 2);
   for (const [row, hp] of Object.entries(BRICK_HP_BY_ROW)) {
     const y = Number(row);
-    for (let x = 0; x < half; x++) {
-      if (rng.next() >= BRICK_FILL) continue;
-      for (const player of ['A', 'B']) {
-        bricks[idx(player, x, y)] = hp;
-        bricks[idx(player, COLS - 1 - x, y)] = hp;
-      }
+    let count = 0;
+    for (let x = 0; x < COLS; x++) if (rng.next() < BRICK_FILL) count++;
+    for (const player of PLAYERS) {
+      for (const x of randomColumns(rng, count)) bricks[idx(player, x, y)] = hp;
     }
   }
   return bricks;

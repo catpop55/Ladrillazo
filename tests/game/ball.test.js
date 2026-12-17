@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hitBrick, ballMovesThisTick, bounceOffBricks, stepBall, loseBall } from '../../src/game/ball.js';
 import { getCell, idx } from '../../src/game/board.js';
-import { PADDLE_ROW, ROWS, BALL_LOST_DAMAGE, SERVE_WAIT, SPEEDUP_TICK, DEBUFF_EVERY } from '../../src/game/constants.js';
+import { PADDLE_ROW, ROWS, BALL_LOST_DAMAGE, SERVE_WAIT, SPEEDUP_TICK, DEBUFF_EVERY, BALL_SKIP_EVERY } from '../../src/game/constants.js';
 import { emptyState, putBrick, fakeRng } from './helpers.js';
 
 const rng = () => fakeRng(0.9);
@@ -13,7 +13,8 @@ function withBall(x, y, dx, dy) {
   return s;
 }
 
-function stepA(s, tick = 100) {
+// Tick 101: la bola se mueve (con BALL_SKIP_EVERY = 5 se salta los múltiplos de 5).
+function stepA(s, tick = 101) {
   const changes = [];
   stepBall(s, 'A', tick, changes, rng());
   return changes;
@@ -48,18 +49,21 @@ describe('hitBrick', () => {
 });
 
 describe('ballMovesThisTick', () => {
-  it('normal: 1 de cada 2 ticks', () => {
+  it(`normal: se salta 1 de cada ${BALL_SKIP_EVERY} ticks`, () => {
     const s = emptyState();
-    expect(ballMovesThisTick(s, 'A', 100)).toBe(true);
-    expect(ballMovesThisTick(s, 'A', 101)).toBe(false);
+    const t = BALL_SKIP_EVERY * 20;
+    expect(ballMovesThisTick(s, 'A', t)).toBe(false);
+    expect(ballMovesThisTick(s, 'A', t + 1)).toBe(true);
+    expect(ballMovesThisTick(s, 'A', t - 1)).toBe(true);
   });
 
   it('con "bola rápida" o en el último minuto: todos los ticks', () => {
     const s = emptyState();
     s.fx.A.fast = 200;
-    expect(ballMovesThisTick(s, 'A', 101)).toBe(true);
-    expect(ballMovesThisTick(s, 'B', 101)).toBe(false);
-    expect(ballMovesThisTick(s, 'B', SPEEDUP_TICK + 1)).toBe(true);
+    const t = BALL_SKIP_EVERY * 20; // tick que normalmente se salta
+    expect(ballMovesThisTick(s, 'A', t)).toBe(true);
+    expect(ballMovesThisTick(s, 'B', t)).toBe(false);
+    expect(ballMovesThisTick(s, 'B', BALL_SKIP_EVERY * Math.ceil(SPEEDUP_TICK / BALL_SKIP_EVERY))).toBe(true);
   });
 });
 
@@ -74,7 +78,7 @@ describe('stepBall', () => {
 
   it('en un tick sin movimiento no se mueve', () => {
     const s = withBall(6, 10, 1, 1);
-    stepA(s, 101);
+    stepA(s, BALL_SKIP_EVERY * 20);
     expect(s.balls.A).toMatchObject({ x: 6, y: 10 });
   });
 
@@ -214,7 +218,7 @@ describe('stepBall', () => {
     s.paddles.A = 10;
     stepA(s);
     expect(s.lives.A).toBe(100 - BALL_LOST_DAMAGE);
-    expect(s.balls.A).toMatchObject({ x: 10, y: PADDLE_ROW - 1, dy: -1, waitUntil: 100 + SERVE_WAIT });
+    expect(s.balls.A).toMatchObject({ x: 10, y: PADDLE_ROW - 1, dy: -1, waitUntil: 101 + SERVE_WAIT });
   });
 });
 

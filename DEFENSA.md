@@ -6,7 +6,7 @@ Respuestas cortas para explicar de palabra. Al lado de cada una está el archivo
 
 ### 1. ¿Cómo has representado el tablero y por qué?
 Con dos capas:
-- **Ladrillos:** un `Uint8Array` plano con **los dos campos seguidos** (13×20 cada uno, 520 celdas). Cada celda guarda los golpes que quedan (0 = vacía). La celda `(x, y)` del campo de A está en `y * 13 + x`, y la del campo de B, 260 posiciones más allá.
+- **Ladrillos:** un `Uint8Array` plano con **los dos campos seguidos** (13×16 cada uno, 416 celdas). Cada celda guarda los golpes que quedan (0 = vacía). La celda `(x, y)` del campo de A está en `y * 13 + x`, y la del campo de B, 208 posiciones más allá.
 - **Lo que se mueve:** las dos bolas, las plataformas y los debuffs que caen van en un objeto aparte.
 
 Así la matriz solo cambia cuando se golpea (o se reconstruye) un ladrillo, y un debuff puede caer por encima de los ladrillos sin borrarlos.
@@ -16,7 +16,7 @@ Así la matriz solo cambia cuando se golpea (o se reconstruye) un ladrillo, y un
 - Es un solo bloque de memoria y no 21 arrays sueltos.
 - Acceder a una celda es una multiplicación y una suma.
 - Copiarlo es instantáneo.
-- Un `Uint8Array` usa 1 byte por celda (520 bytes en total).
+- Un `Uint8Array` usa 1 byte por celda (416 bytes en total).
 
 Además, ese mismo índice es el que viaja en los diffs y el que se usa en el array de Postgres.
 

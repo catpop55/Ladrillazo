@@ -11,7 +11,7 @@ const DEBUFF_TEXT = {
   slow: `Su plataforma solo se mueve 1 de cada 2 ticks durante ${secs(C.EFFECT_TICKS.slow)}.`,
   invert: `Izquierda y derecha cambiadas durante ${secs(C.EFFECT_TICKS.invert)}.`,
   shrink: `Su plataforma mide 1 celda durante ${secs(C.EFFECT_TICKS.shrink)}.`,
-  fast: `Su bola va al doble de velocidad durante ${secs(C.EFFECT_TICKS.fast)}.`,
+  fast: `Su bola se mueve en todos los ticks (${1000 / C.TICK_MS} celdas por segundo) durante ${secs(C.EFFECT_TICKS.fast)}.`,
   rebuild: `Le reaparecen ${C.REBUILD_BRICKS} ladrillos en su campo.`,
   damage: `Le quita ${C.DEBUFF_DAMAGE} de vida.`,
 };
@@ -30,14 +30,14 @@ export function mountRules(root) {
       <h2>Tu campo</h2>
       <ul>
         <li>Cada campo mide ${C.COLS} × ${C.ROWS} celdas. El tuyo está a la izquierda y el del rival a la derecha.</li>
-        <li>Los dos campos empiezan con <b>los mismos ladrillos</b>. Cada ladrillo aguanta 1 o 2 golpes (el número que tiene).</li>
+        <li>Los dos campos tienen <b>los mismos ladrillos en cada fila</b>, pero colocados en sitios distintos. Cada ladrillo aguanta 1 o 2 golpes (el número que tiene).</li>
         <li>Plataforma de ${C.PADDLE_HALF * 2 + 1} celdas. Te mueves con <kbd>←</kbd> <kbd>→</kbd> (o <kbd>A</kbd> <kbd>D</kbd>).</li>
       </ul>
 
       <h2>La bola</h2>
       <ul>
-        <li>Se mueve en diagonal, una celda cada ${secs(C.BALL_MOVE_EVERY)}, y rebota en las paredes, el techo y los ladrillos.
-        En el <b>último minuto acelera</b> al doble.</li>
+        <li>Se mueve en diagonal, ${((C.BALL_SKIP_EVERY - 1) / C.BALL_SKIP_EVERY) * (1000 / C.TICK_MS)} celdas por segundo, y rebota en las paredes, el techo y los ladrillos.
+        En el <b>último minuto acelera</b> a ${1000 / C.TICK_MS} celdas por segundo.</li>
         <li>En tu plataforma: si la tocas con el lado izquierdo sale hacia la izquierda, con el derecho hacia la derecha,
         y con el centro mantiene la dirección.</li>
         <li>Si se te cae, <b>pierdes ${C.BALL_LOST_DAMAGE} de vida</b> y vuelves a sacar: sale sola en ${secs(C.SERVE_WAIT)},

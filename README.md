@@ -30,20 +30,20 @@ Proyecto de *Desarrollo Web en Entorno Cliente* (2º DAW): JavaScript Vanilla + 
 ![Partida en modo local: dos campos, uno al lado del otro](docs/captura-juego.png)
 
 ### Los campos
-- Cada jugador tiene **su propio campo de 13 × 20 celdas**, y los dos juegan **a la vez**. En pantalla, **tu campo está siempre a la izquierda** y el del rival a la derecha, para que veas cómo va.
-- **Ladrillos numerados** en las filas 2-5: el número es los golpes que aguanta (2 arriba, 1 en el resto). Se generan con un RNG con semilla, son simétricos de izquierda a derecha y **los dos campos empiezan exactamente iguales**: nadie tiene ventaja.
+- Cada jugador tiene **su propio campo de 13 × 16 celdas**, y los dos juegan **a la vez**. En pantalla, **tu campo está siempre a la izquierda** y el del rival a la derecha, para que veas cómo va.
+- **Ladrillos numerados** en las filas 2-5: el número es los golpes que aguanta (2 arriba, 1 en el resto). Se generan con un RNG con semilla: en cada fila, los dos campos tienen **el mismo número de ladrillos** (así nadie tiene ventaja), pero **colocados en columnas distintas al azar**, para que cada uno juegue una partida diferente.
 - Todo ocupa celdas: plataforma (3 celdas de ancho), bola y debuffs.
 - El juego avanza en **ticks de 100 ms**. Una partida dura como mucho **3 minutos** (1800 ticks), más 3 s de cuenta atrás.
 
 ### La bola
-- Cada jugador tiene la suya. Se mueve **en diagonal, 1 celda cada 2 ticks** (5 celdas/s). En el **último minuto acelera** a 1 celda por tick.
+- Cada jugador tiene la suya. Se mueve **en diagonal, en 4 de cada 5 ticks** (8 celdas/s). En el **último minuto acelera** a todos los ticks (10 celdas/s).
 - Rebotes deterministas, resueltos en este orden:
   1. **Paredes**: laterales → se invierte `dx`; techo → se invierte `dy`.
   2. **Ladrillos**: se miran el vecino horizontal `(x+dx, y)` y el vertical `(x, y+dy)`. Cada uno que tenga ladrillo recibe un golpe e invierte su componente. Si no hay ninguno pero hay ladrillo en la diagonal, se golpea y se invierten las dos componentes.
      > Mirar los vecinos ortogonales es necesario: una bola en diagonal pura conserva la paridad de `x+y` (como un alfil), así que si solo mirase la diagonal nunca tocaría la mitad de los ladrillos.
   3. **Plataforma**: si la toca con la celda izquierda, `dx = -1`; con la derecha, `dx = +1`; con la central, `dx` no cambia. Después sube. Si la plataforma está encogida, cuenta como centro.
   4. Si llega a la fila de la plataforma sin tocarla, **se pierde**.
-- **Bola perdida:** **−10 de vida** y vuelves a sacar: la bola espera 1 s sobre tu plataforma, o sale antes si pulsas **Espacio**.
+- **Bola perdida:** **−15 de vida** y vuelves a sacar: la bola espera 1 s sobre tu plataforma, o sale antes si pulsas **Espacio**.
 
 ### Debuffs
 - Cada **5 ladrillos** que rompes, cae un debuff en el **campo rival**, desde la misma posición del ladrillo roto, a 1 celda por tick.
@@ -56,7 +56,7 @@ Proyecto de *Desarrollo Web en Entorno Cliente* (2º DAW): JavaScript Vanilla + 
 | 🐢 Ralentizar | Su plataforma solo se mueve 1 de cada 2 ticks | 4 s |
 | 🔄 Invertir | Izquierda y derecha cambiadas | 5 s |
 | 📏 Encoger | Su plataforma mide 1 celda | 5 s |
-| ⚡ Bola rápida | Su bola va al doble de velocidad | 4 s |
+| ⚡ Bola rápida | Su bola se mueve en todos los ticks (10 celdas/s) | 4 s |
 | 🧱 Reconstruir | Le reaparecen 3 ladrillos de 1 golpe en su campo | instantáneo |
 | 💥 Daño | −10 de vida | instantáneo |
 
@@ -81,9 +81,16 @@ Los valores salen de **simular 150 partidas por configuración** entre bots con 
 |---|---|---|---|
 | 5 filas, 70% de relleno, −20 por bola | 45 | 130 s | 99% KO: nadie llega a limpiar |
 | 4 filas, 60%, −15 por bola | 31 | 139 s | 83% KO, 15% campo limpio |
-| **4 filas, 50%, −10 por bola** | **26** | **144 s** | **58% campo limpio, 41% KO** |
+| 4 filas, 50%, −10 por bola (bola en 1 de cada 2 ticks) | 26 | 144 s | 58% campo limpio, 41% KO |
+| Lo mismo, con la bola en 2 de cada 3 ticks y ladrillos distintos en cada campo | 26 | 125 s | 77% campo limpio, 23% KO |
+| Campo más corto (20 → 16 filas), −10 por bola | 26 | 97 s | 91% campo limpio, 9% KO |
+| Campo de 16 filas y −15 por bola | 26 | 95 s | 79% campo limpio, 21% KO |
+| *A partir de aquí, bots que predicen dónde caerá la bola (como una persona), con 250-300 ms de reacción:* | | | |
+| Bola a 6,7 celdas/s (2 de cada 3 ticks) | 26 | 94 s | 85% campo limpio, 15% KO |
+| Bola a 10 celdas/s (todos los ticks) | 26 | 47 s | 31% campo limpio, 69% KO: demasiado difícil |
+| **Bola a 8 celdas/s (4 de cada 5 ticks)** | **26** | **76 s** | **69% campo limpio, 31% KO** |
 
-Se eligió la última: las dos formas de ganar son igual de reales. Todos los números están en [`src/game/constants.js`](src/game/constants.js), y la página de reglas los lee de ahí.
+Se eligió la tercera. Después, al probarla con personas, se aceleró la bola y se acortó el campo para hacerlo más difícil: hay menos tiempo para reaccionar. Como eso hacía que casi nadie perdiera por KO, se subió el daño por bola perdida a 15. Por último se aceleró la bola: a 10 celdas/s la plataforma (que también va a 10) no llega a tiempo si reaccionas un poco tarde, así que se dejó en 8 (última fila). Todos los números están en [`src/game/constants.js`](src/game/constants.js), y la página de reglas los lee de ahí.
 
 > **Historia del diseño:** la primera versión era un solo tablero con los ladrillos en medio y una bola compartida (ver [`docs/fase0-diseno.md`](docs/fase0-diseno.md)). Al probarla, la bola se quedaba casi siempre en un lado: mientras no se abría hueco en el muro, solo jugaba uno de los dos. Por eso se pasó a un campo por jugador.
 
@@ -145,22 +152,22 @@ Es la parte clave del proyecto. El estado se separa en **dos capas**:
 
 | Capa | Tipo | Contenido |
 |---|---|---|
-| **Matriz de ladrillos** | `Uint8Array(2 × 13 × 20)` = 520 celdas | `0` = vacío, `1-3` = golpes que quedan |
+| **Matriz de ladrillos** | `Uint8Array(2 × 13 × 16)` = 416 celdas | `0` = vacío, `1-3` = golpes que quedan |
 | **Entidades** | objeto `state` | las dos bolas, plataformas, vidas, ladrillos rotos, efectos y debuffs que caen |
 
-Los **dos campos van seguidos en el mismo array**: primero el de A (celdas 0-259) y después el de B (260-519).
+Los **dos campos van seguidos en el mismo array**: primero el de A (celdas 0-207) y después el de B (208-415).
 
 ```js
 // Índice plano: la celda (x, y) del campo de un jugador
 idx(player, x, y) = inicioDelCampo(player) + y * COLS + x   // acceso O(1)
-bricks[idx('B', 4, 2)]   // → 260 + 2*13 + 4 = 290
+bricks[idx('B', 4, 2)]   // → 208 + 2*13 + 4 = 238
 ```
 
-Un solo array para los dos campos hace que todo lo demás (diffs, snapshots, checkpoints en la BD) funcione igual que con un tablero: una celda es siempre un número de 0 a 519.
+Un solo array para los dos campos hace que todo lo demás (diffs, snapshots, checkpoints en la BD) funcione igual que con un tablero: una celda es siempre un número de 0 a 415.
 
 ### Por qué es rápida
 - **Un array plano en vez de un array de arrays:** una sola reserva de memoria contigua, acceso con una multiplicación y una suma, y sin crear sub-arrays.
-- **`Uint8Array`:** 1 byte por celda, 520 bytes en total. Copiarla (`structuredClone`) cuesta microsegundos.
+- **`Uint8Array`:** 1 byte por celda, 416 bytes en total. Copiarla (`structuredClone`) cuesta microsegundos.
 - **Dos capas:** un debuff que cae *pasa por encima* de los ladrillos. Con una sola matriz habría que codificar "ladrillo con debuff encima" y restaurar lo que había debajo. Separando las entidades, la matriz **solo cambia cuando un ladrillo recibe un golpe o se reconstruye**.
 
 ### Por qué se puede modificar parcialmente
@@ -187,7 +194,10 @@ diff = {
 
 Migraciones, que se ejecutan en orden:
 - [`001_init.sql`](supabase/migrations/001_init.sql): tablas, RLS, ranking y RPC.
-- [`002_dos_campos.sql`](supabase/migrations/002_dos_campos.sql): adapta la BD al rediseño (motivo de victoria `clear` y tablero de 520 celdas). Se puede ejecutar varias veces.
+- [`002_dos_campos.sql`](supabase/migrations/002_dos_campos.sql): adapta la BD al rediseño (motivo de victoria `clear`).
+- [`003_tablero_sin_tamano_fijo.sql`](supabase/migrations/003_tablero_sin_tamano_fijo.sql): el checkpoint crea el array con el tamaño que manda el juego, así que cambiar el tamaño de los campos ya no obliga a tocar la BD.
+
+Todas se pueden ejecutar varias veces.
 
 ```mermaid
 erDiagram
@@ -208,7 +218,7 @@ erDiagram
       uuid player_b FK
       text status "waiting | playing | finished"
       int seed "regenera el tablero inicial"
-      smallint_array board "checkpoint de la matriz (520 celdas)"
+      smallint_array board "checkpoint de la matriz (416 celdas)"
       int board_tick
       int life_a
       int life_b
@@ -232,7 +242,7 @@ erDiagram
 
 - Las RPC son `SECURITY DEFINER`, es decir, se ejecutan con permisos del dueño. Por eso **cada una comprueba a mano** quién la llama (`auth.uid()`). Además tienen `search_path` vacío.
 - `finish_game` es necesaria porque, con RLS, un jugador no puede modificar el perfil del rival.
-- Esto **se ha probado con 25 casos (y 10 más para la migración 002)** ejecutando la migración en un PostgreSQL real (PGlite) como distintos usuarios. Ejemplos: un anónimo no puede leer perfiles, nadie puede subirse los puntos, un tercero no puede unirse a una partida llena y el invitado no puede guardar el tablero.
+- Esto **se ha probado con 25 casos (y 10 más para las migraciones 002 y 003)** ejecutando la migración en un PostgreSQL real (PGlite) como distintos usuarios. Ejemplos: un anónimo no puede leer perfiles, nadie puede subirse los puntos, un tercero no puede unirse a una partida llena y el invitado no puede guardar el tablero.
 
 ---
 
@@ -297,7 +307,7 @@ Configuración en [`vite.config.js`](vite.config.js): cobertura v8 con **umbral 
 | **Interfaz** (`tests/ui`) | No es obligatoria, pero el router y la detección de eventos para efectos y sonido también tienen tests |
 
 Además, durante el desarrollo:
-- **SQL:** 25 pruebas de RLS y RPC sobre PostgreSQL real (PGlite), más 10 de la migración 002.
+- **SQL:** 25 pruebas de RLS y RPC sobre PostgreSQL real (PGlite), más 10 de las migraciones 002 y 003.
 - **Interfaz:** pruebas de humo con jsdom (formularios, redirecciones, XSS, partida online con dos jugadores y modo local).
 - **Equilibrio:** simulación de 150-200 partidas por configuración.
 - **Supabase real:** `npm run load-test` con 2 partidas durante 20 s: sincronizadas, 0 desconexiones.
@@ -322,7 +332,7 @@ npm run dev
 
 ### Supabase
 Paso a paso en [`docs/fase2-supabase.md`](docs/fase2-supabase.md). En resumen:
-- Ejecutar las migraciones `001` y `002`, en ese orden, en el SQL Editor.
+- Ejecutar las migraciones `001`, `002` y `003`, en ese orden, en el SQL Editor.
 - **Desactivar "Confirm email"**: el correo gratuito solo permite unos pocos emails por hora.
 - Permitir canales públicos en Realtime.
 

@@ -5,7 +5,7 @@
 //   3. Plataforma → rebote según la celda tocada
 //   4. Bola perdida → si entra en la fila de la plataforma sin tocarla
 
-import { COLS, PADDLE_ROW, BALL_LOST_DAMAGE, SERVE_WAIT, BALL_MOVE_EVERY, SPEEDUP_TICK, DEBUFF_EVERY } from './constants.js';
+import { COLS, PADDLE_ROW, BALL_LOST_DAMAGE, SERVE_WAIT, BALL_SKIP_EVERY, SPEEDUP_TICK, DEBUFF_EVERY } from './constants.js';
 import { idx, getCell } from './board.js';
 import { covers, paddleHalf, isActive } from './paddle.js';
 import { serveBall, randomDx } from './state.js';
@@ -25,10 +25,14 @@ export function hitBrick(state, player, x, y, changes, rng) {
   if (state.broken[player] % DEBUFF_EVERY === 0) sendDebuff(state, player, x, y, rng);
 }
 
-/** La bola va a media velocidad, salvo en el último minuto o con el debuff "bola rápida". */
+/** ¿Va rápida? En el último minuto o con el debuff "bola rápida". */
+export function isBallFast(state, player, tick) {
+  return tick >= SPEEDUP_TICK || isActive(state.fx[player].fast, tick);
+}
+
+/** ¿Se mueve la bola en este tick? Rápida: siempre. Normal: se salta 1 de cada BALL_SKIP_EVERY. */
 export function ballMovesThisTick(state, player, tick) {
-  const fast = tick >= SPEEDUP_TICK || isActive(state.fx[player].fast, tick);
-  return fast || tick % BALL_MOVE_EVERY === 0;
+  return isBallFast(state, player, tick) || tick % BALL_SKIP_EVERY !== 0;
 }
 
 function outsideColumns(x) {

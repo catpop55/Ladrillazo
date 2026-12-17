@@ -11,7 +11,7 @@ import {
   PADDLE_ROW,
   COUNTDOWN_TICKS,
   TICK_MS,
-  BALL_MOVE_EVERY,
+  BALL_SKIP_EVERY,
   SPEEDUP_TICK,
   PLAYERS,
 } from '../../game/constants.js';
@@ -219,7 +219,8 @@ export function createRenderer(canvas, { left = 'A' } = {}) {
       ballAnim[player] = anim;
     }
     const fast = state.tick >= SPEEDUP_TICK || isActive(state.fx[player].fast, state.tick);
-    const ticksPerMove = fast ? 1 : BALL_MOVE_EVERY;
+    // Media de ticks entre pasos: 1 si va rápida; si no, N/(N-1) porque se salta 1 de cada N.
+    const ticksPerMove = fast ? 1 : BALL_SKIP_EVERY / (BALL_SKIP_EVERY - 1);
     const t = Math.min(1, (now - anim.start) / (ticksPerMove * TICK_MS));
     return { x: lerp(anim.from.x, x, t), y: lerp(anim.from.y, y, t), fast };
   }
