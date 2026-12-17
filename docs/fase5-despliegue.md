@@ -26,7 +26,7 @@ Hay **tres barreras**, y las tres ejecutan los tests con el umbral de cobertura 
 ---
 
 ## 1. Subir el código a GitHub
-El repositorio git local ya está creado (rama `main`), pero **todavía no hay ningún commit**.
+Ya hecho: el código está en <https://github.com/catpop55/Ladrillazo> (rama `main`). Estos eran los pasos:
 
 1. En <https://github.com/new> crea un repositorio, por ejemplo `ladrillazo`:
    - Visibilidad: **Public**, para que el profesor pueda verlo.
@@ -36,7 +36,7 @@ El repositorio git local ya está creado (rama `main`), pero **todavía no hay n
    git add .
    git status            # comprueba que NO aparece .env
    git commit -m "Ladrillazo: lógica, Supabase, web, tiempo real y CI/CD"
-   git remote add origin https://github.com/TU_USUARIO/ladrillazo.git
+   git remote add origin https://github.com/catpop55/Ladrillazo.git
    git push -u origin main
    ```
 3. Al hacer `git push` verás `▶ Ejecutando tests y cobertura antes del push...`. Es husky.
@@ -54,14 +54,14 @@ El repositorio git local ya está creado (rama `main`), pero **todavía no hay n
    |---|---|
    | `VITE_SUPABASE_URL` | la misma de tu `.env` |
    | `VITE_SUPABASE_ANON_KEY` | la misma de tu `.env` (la **pública**) |
-5. **Deploy**. En el log del build tienen que aparecer los tests (`238 passed`) y la cobertura antes del `vite build`.
-6. Te dará una URL del tipo `https://ladrillazo-xxxx.vercel.app`.
+5. **Deploy**. En el log del build tienen que aparecer los tests (`244 passed`) y la cobertura antes del `vite build`.
+6. La URL de producción es <https://ladrillazo.vercel.app>.
 
 A partir de aquí, **cada push a `main` se despliega solo** si pasan los tests. Los pushes a otras ramas crean *previews*.
 
 ## 3. Avisar a Supabase de la nueva URL
 **Authentication → URL Configuration**:
-- **Site URL:** `https://ladrillazo-xxxx.vercel.app`
+- **Site URL:** `https://ladrillazo.vercel.app`
 - **Redirect URLs:** añade la de Vercel y `http://localhost:5173`, para seguir pudiendo trabajar en local.
 
 ## 4. Comprobar que funciona en producción
@@ -75,7 +75,7 @@ A partir de aquí, **cada push a `main` se despliega solo** si pasan los tests. 
 ```bash
 npm run coverage
 ```
-- **Captura 1 (tests):** la parte de la terminal con `Test Files 21 passed` y `Tests 238 passed`.
+- **Captura 1 (tests):** la parte de la terminal con `Test Files 23 passed` y `Tests 244 passed`.
 - **Captura 2 (coverage):** la tabla con el 100%, o abre `coverage/index.html` en el navegador para una captura más visual.
 - También puedes descargar el informe desde GitHub: **Actions → el último run → Artifacts → coverage**.
 

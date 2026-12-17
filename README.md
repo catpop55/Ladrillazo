@@ -4,8 +4,8 @@
 
 Proyecto de *Desarrollo Web en Entorno Cliente* (2º DAW): JavaScript Vanilla + Supabase (sin SDK) + Vitest + Vercel.
 
-- 🎮 **Demo:** https://TU-PROYECTO.vercel.app
-- 📦 **Repositorio:** https://github.com/TU_USUARIO/ladrillazo
+- 🎮 **Demo:** <https://ladrillazo.vercel.app>
+- 📦 **Repositorio:** <https://github.com/catpop55/Ladrillazo>
 
 | Tests | Cobertura (`src/game`, `src/api`, `src/net`) |
 |---|---|
